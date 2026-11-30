@@ -7,21 +7,17 @@ import { format, parseISO } from "date-fns"
 import {
   ArrowRight,
   BadgeCheck,
-  Ban,
-  CalendarCheck2,
   CalendarDays,
   CalendarX2,
-  CheckCircle2,
-  Clock3,
   CreditCard,
   Loader2,
-  ReceiptText,
   UserRound,
   Wrench,
   XCircle,
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { BookingStatusBadge } from "@/components/dashboard/customer/booking-status-badge"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -54,54 +50,9 @@ import {
   cancelBookingRequest,
   createBookingCheckout,
 } from "@/lib/actions/CustomerBooking"
-import type {
-  BookingRecord,
-  BookingStatus,
-  PaymentStatus,
-} from "@/lib/dashboard-types"
+import type { BookingRecord, PaymentStatus } from "@/lib/dashboard-types"
 import { formatPrice } from "@/lib/format"
 import { cn } from "@/lib/utils"
-
-const STATUS_META: Record<
-  BookingStatus,
-  { label: string; Icon: typeof Clock3; className: string }
-> = {
-  requested: {
-    label: "Requested",
-    Icon: Clock3,
-    className:
-      "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  },
-  accepted: {
-    label: "Accepted",
-    Icon: CalendarCheck2,
-    className: "border-sky-500/25 bg-sky-500/10 text-sky-700 dark:text-sky-300",
-  },
-  "in-progress": {
-    label: "In Progress",
-    Icon: Wrench,
-    className:
-      "border-violet-500/25 bg-violet-500/10 text-violet-700 dark:text-violet-300",
-  },
-  completed: {
-    label: "Completed",
-    Icon: CheckCircle2,
-    className:
-      "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  },
-  rejected: {
-    label: "Rejected",
-    Icon: XCircle,
-    className:
-      "border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-300",
-  },
-  cancelled: {
-    label: "Cancelled",
-    Icon: Ban,
-    className:
-      "border-slate-500/25 bg-slate-500/10 text-slate-600 dark:text-slate-300",
-  },
-}
 
 const PAYMENT_META: Record<
   PaymentStatus,
@@ -119,38 +70,6 @@ const PAYMENT_META: Record<
     className:
       "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300",
   },
-}
-
-const STAT_TONES = {
-  primary: "bg-primary/10 text-primary ring-primary/10",
-  emerald:
-    "bg-emerald-500/10 text-emerald-600 ring-emerald-500/15 dark:text-emerald-400",
-  amber: "bg-amber-500/10 text-amber-600 ring-amber-500/15 dark:text-amber-400",
-  slate: "bg-slate-500/10 text-slate-600 ring-slate-500/15 dark:text-slate-300",
-} as const
-
-const ACTIVE_STATUSES: BookingStatus[] = [
-  "requested",
-  "accepted",
-  "in-progress",
-]
-
-function StatusBadge({ status }: { status: BookingStatus }) {
-  const meta = STATUS_META[status] ?? STATUS_META.requested
-  const Icon = meta.Icon
-
-  return (
-    <Badge
-      variant="outline"
-      className={cn(
-        "h-6 gap-1.5 rounded-full px-2.5 text-[9.5px] font-bold tracking-[0.06em] uppercase",
-        meta.className
-      )}
-    >
-      <Icon className="size-3" />
-      {meta.label}
-    </Badge>
-  )
 }
 
 function PaymentBadge({ status }: { status: PaymentStatus }) {
@@ -222,42 +141,6 @@ function AmountDisplay({ booking }: { booking: BookingRecord }) {
       <p className="mt-0.5 text-[10px] text-muted-foreground">
         {hasFinal ? `Base ${formatPrice(booking.basePrice)}` : "Base price"}
       </p>
-    </div>
-  )
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-  icon: Icon,
-  tone,
-}: {
-  label: string
-  value: number
-  hint: string
-  icon: typeof Clock3
-  tone: keyof typeof STAT_TONES
-}) {
-  return (
-    <div className="rounded-2xl border border-border/70 bg-card p-4 shadow-[0_18px_45px_-42px_rgba(7,26,51,0.6)]">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[9.5px] font-bold tracking-[0.12em] text-muted-foreground/70 uppercase">
-          {label}
-        </p>
-        <span
-          className={cn(
-            "grid size-8 place-items-center rounded-xl ring-1",
-            STAT_TONES[tone]
-          )}
-        >
-          <Icon className="size-4" />
-        </span>
-      </div>
-      <p className="mt-2 font-display text-[1.6rem] leading-none font-semibold tabular-nums">
-        {value}
-      </p>
-      <p className="mt-1 text-[10px] text-muted-foreground">{hint}</p>
     </div>
   )
 }
@@ -384,19 +267,6 @@ export function CustomerBookingsTable({
     [bookings, cancelledIds]
   )
 
-  const stats = useMemo(
-    () => ({
-      total: items.length,
-      active: items.filter((booking) =>
-        ACTIVE_STATUSES.includes(booking.status)
-      ).length,
-      completed: items.filter((booking) => booking.status === "completed")
-        .length,
-      paid: items.filter((booking) => booking.paymentStatus === "paid").length,
-    }),
-    [items]
-  )
-
   function handleCancel() {
     if (!cancelTarget || cancelling) {
       return
@@ -496,37 +366,6 @@ export function CustomerBookingsTable({
       <div className="w-full space-y-5">
         {paymentResult ? <PaymentNotice result={paymentResult} /> : null}
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard
-            label="Total bookings"
-            value={stats.total}
-            hint="All repair requests"
-            icon={CalendarCheck2}
-            tone="primary"
-          />
-          <StatCard
-            label="Active"
-            value={stats.active}
-            hint="Requested, accepted or in progress"
-            icon={Clock3}
-            tone="amber"
-          />
-          <StatCard
-            label="Completed"
-            value={stats.completed}
-            hint="Work finished"
-            icon={CheckCircle2}
-            tone="emerald"
-          />
-          <StatCard
-            label="Paid"
-            value={stats.paid}
-            hint="Payments settled"
-            icon={ReceiptText}
-            tone="slate"
-          />
-        </div>
-
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-[10px] font-bold tracking-[0.16em] text-primary uppercase">
@@ -606,7 +445,7 @@ export function CustomerBookingsTable({
                   </TableCell>
 
                   <TableCell className="px-4 py-3">
-                    <StatusBadge status={booking.status} />
+                    <BookingStatusBadge status={booking.status} />
                   </TableCell>
 
                   <TableCell className="px-4 py-3">
@@ -651,7 +490,7 @@ export function CustomerBookingsTable({
                         {booking.category}
                       </p>
                     </div>
-                    <StatusBadge status={booking.status} />
+                    <BookingStatusBadge status={booking.status} />
                   </div>
 
                   <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-muted-foreground">
