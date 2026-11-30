@@ -2,9 +2,10 @@ import { revalidatePath } from "next/cache"
 
 import {
   bookingsCollection,
+  buildIdFilter,
   paymentsCollection,
-  toObjectId,
 } from "@/lib/collections"
+import { customerOwnershipFilter } from "@/lib/customer-bookings"
 import { getStripeTransactionId, retrieveCheckoutSession } from "@/lib/stripe"
 import { normalizeRole } from "@/lib/roles"
 import { getServerSession } from "@/lib/session"
@@ -34,36 +35,46 @@ export async function GET(request: Request) {
     const checkout = await retrieveCheckoutSession(sessionId)
 
     if (checkout.payment_status !== "paid") {
-      return redirectTo(request, "/dashboard/customer/bookings?payment=cancelled")
+      return redirectTo(
+        request,
+        "/dashboard/customer/bookings?payment=cancelled"
+      )
     }
 
     const bookingId =
       checkout.metadata?.bookingId || checkout.client_reference_id || ""
-    const id = toObjectId(bookingId)
 
-    if (!id) {
+    if (!bookingId) {
       return redirectTo(request, "/dashboard/customer/bookings?payment=failed")
     }
 
     const booking = await bookingsCollection.findOne({
-      _id: id,
-      $or: [
-        { customerId: session.user.id },
-        { customerEmail: session.user.email },
-      ],
+      $and: [buildIdFilter(bookingId), customerOwnershipFilter(session.user)],
     })
 
-    if (!booking || booking.status !== "completed") {
+    if (!booking) {
       return redirectTo(request, "/dashboard/customer/bookings?payment=failed")
     }
 
+    if (booking.paymentStatus === "paid") {
+      return redirectTo(request, "/dashboard/customer/bookings?payment=success")
+    }
+
+    if (booking.status !== "completed") {
+      return redirectTo(request, "/dashboard/customer/bookings?payment=failed")
+    }
+
+    const finalAmount = Number(booking.finalAmount)
+    const basePrice = Number(booking.basePrice)
     const expectedAmount =
-      typeof booking.finalAmount === "number" && booking.finalAmount > 0
-        ? booking.finalAmount
-        : booking.basePrice
+      Number.isFinite(finalAmount) && finalAmount > 0
+        ? finalAmount
+        : Number.isFinite(basePrice) && basePrice > 0
+          ? basePrice
+          : 0
     const paidAmount = (checkout.amount_total ?? 0) / 100
 
-    if (Math.abs(paidAmount - expectedAmount) > 0.01) {
+    if (expectedAmount <= 0 || Math.abs(paidAmount - expectedAmount) > 0.01) {
       console.error("Stripe amount mismatch for booking", bookingId, {
         expectedAmount,
         paidAmount,
@@ -97,15 +108,12 @@ export async function GET(request: Request) {
       { upsert: true }
     )
 
-    await bookingsCollection.updateOne(
-      { _id: booking._id },
-      {
-        $set: {
-          paymentStatus: "paid",
-          updatedAt: paidAt,
-        },
-      }
-    )
+    await bookingsCollection.updateOne(buildIdFilter(bookingId), {
+      $set: {
+        paymentStatus: "paid",
+        updatedAt: paidAt,
+      },
+    })
 
     revalidatePath("/dashboard/customer")
     revalidatePath("/dashboard/customer/bookings")

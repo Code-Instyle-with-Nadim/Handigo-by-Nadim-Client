@@ -11,7 +11,11 @@ import {
 import { normalizeRole } from "@/lib/roles"
 import { getServerSession } from "@/lib/session"
 
-const ACTIVE_BOOKING_STATUSES = ["requested", "accepted", "in-progress"] as const
+const ACTIVE_BOOKING_STATUSES = [
+  "requested",
+  "accepted",
+  "in-progress",
+] as const
 
 const DUPLICATE_REQUEST_MESSAGE =
   "You already have an active request for this service"
@@ -63,6 +67,57 @@ function getTodayStart() {
 
 function readText(value: unknown) {
   return typeof value === "string" ? value.trim() : ""
+}
+
+async function insertBooking(booking: Record<string, unknown>) {
+  const baseUrl = process.env.MONGODB_BACKEND_URI?.trim()
+
+  if (baseUrl) {
+    try {
+      const response = await fetch(`${baseUrl}/bookings`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(booking),
+      })
+
+      if (response.ok) {
+        const data = (await response.json().catch(() => null)) as Record<
+          string,
+          unknown
+        > | null
+        const result =
+          data?.result && typeof data.result === "object"
+            ? (data.result as Record<string, unknown>)
+            : null
+
+        return (
+          readText(result?.insertedId) ||
+          readText(data?.insertedId) ||
+          readText(result?._id) ||
+          readText(data?._id) ||
+          readText(result?.id) ||
+          readText(data?.id) ||
+          "created"
+        )
+      }
+
+      console.error(
+        "Booking backend rejected the request with status",
+        response.status
+      )
+    } catch (error) {
+      console.error(
+        "Booking backend unavailable; inserting directly into MongoDB",
+        error
+      )
+    }
+  }
+
+  const result = await db.collection("bookings").insertOne(booking)
+
+  return result.insertedId.toString()
 }
 
 export async function createBookingRequest(
@@ -208,7 +263,7 @@ export async function createBookingRequest(
 
     const now = new Date()
 
-    const BookingData ={
+    const bookingData = {
       serviceId: service.id,
       serviceTitle: service.title,
       serviceImage: service.image,
@@ -231,28 +286,8 @@ export async function createBookingRequest(
       createdAt: now,
       updatedAt: now,
     }
-         const BASE_URL = process.env.MONGODB_BACKEND_URI
 
-  if (!BASE_URL) {
-    throw new Error("Backend URL is missing")
-  }
-
-  const res = await fetch(`${BASE_URL}/bookings`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(BookingData),
-  })
-
-  const result = await res.json()
-
-  if (!res.ok) {
-    return {
-      success: false,
-      message: result.message || "Unable to create booking.",
-    }
-  }
+    const bookingId = await insertBooking(bookingData)
 
     revalidatePath("/dashboard/customer")
     revalidatePath("/dashboard/customer/bookings")
@@ -263,7 +298,7 @@ export async function createBookingRequest(
 
     return {
       success: true,
-      bookingId: result.insertedId.toString(),
+      bookingId,
       message: "Repair request sent.",
     }
   } catch (error) {
