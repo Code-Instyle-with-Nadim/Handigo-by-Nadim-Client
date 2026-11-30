@@ -1,11 +1,8 @@
+import "server-only"
 import Stripe from "stripe"
 
 let stripeClient: Stripe | null = null
 
-/**
- * Lazily create the Stripe client so the app can still boot without payment
- * credentials configured. The error is only raised when checkout is used.
- */
 export function getStripe() {
   const secretKey = process.env.STRIPE_SECRET_KEY?.trim()
 
