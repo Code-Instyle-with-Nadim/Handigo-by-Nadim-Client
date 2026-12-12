@@ -26,6 +26,11 @@ function isValidBookingId(value: string) {
   return /^[a-f\d]{24}$/i.test(value)
 }
 
+/**
+ * Gate customer actions on a real Better Auth session with the customer role.
+ * Returns a typed failure message instead of throwing so each action can answer
+ * with `{ success: false }` directly.
+ */
 async function requireCustomer() {
   const session = await getServerSession()
   const user = session?.user
@@ -47,6 +52,11 @@ async function requireCustomer() {
   return { ok: true as const, user }
 }
 
+/**
+ * Reconstruct the public origin used for Stripe's success/cancel redirects.
+ * Prefers the forwarded host headers (correct behind Vercel/proxies), then the
+ * configured auth URL, then localhost.
+ */
 async function getAppOrigin() {
   const headerStore = await headers()
   const host = (headerStore.get("x-forwarded-host") ?? headerStore.get("host"))
@@ -70,6 +80,15 @@ async function getAppOrigin() {
   return (configuredOrigin || "http://localhost:3000").replace(/\/$/, "")
 }
 
+/**
+ * Cancel a booking owned by the signed-in customer.
+ *
+ * The update is one atomic MongoDB write filtered by booking id, customer
+ * ownership and `status: "requested"`, so customers cannot cancel someone
+ * else's booking or a job that already moved on. A zero match count means the
+ * status changed in another tab; every affected dashboard path is revalidated
+ * on success.
+ */
 export async function cancelBookingRequest(
   bookingId: string
 ): Promise<ActionResult> {
@@ -128,6 +147,15 @@ export async function cancelBookingRequest(
   }
 }
 
+/**
+ * Start a Stripe Checkout session for a completed, unpaid booking.
+ *
+ * The booking is re-read from MongoDB with the customer ownership filter, then
+ * its status and payable amount are checked server-side. Only the booking id
+ * and customer id go into Stripe metadata; success redirects to the payment
+ * verification route, which confirms the session with Stripe before writing the
+ * `payments` row and marking the booking paid.
+ */
 export async function createBookingCheckout(
   bookingId: string
 ): Promise<CheckoutResult> {
@@ -168,6 +196,8 @@ export async function createBookingCheckout(
       booking.finalAmount && booking.finalAmount > 0
         ? booking.finalAmount
         : booking.basePrice
+    // Stripe expects the smallest currency unit (cents), rounded to avoid
+    // floating-point drift.
     const amountInCents = Math.round(amount * 100)
 
     if (!Number.isFinite(amountInCents) || amountInCents < 50) {

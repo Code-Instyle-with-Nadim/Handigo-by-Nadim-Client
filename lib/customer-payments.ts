@@ -57,6 +57,7 @@ export function paymentOwnershipFilter(
   const clauses: Filter<Document>[] = []
 
   if (customerId) {
+    // Payments may store the owner as a hex string or a real ObjectId.
     clauses.push({ customerId })
 
     if (isObjectIdString(customerId)) {
@@ -65,6 +66,7 @@ export function paymentOwnershipFilter(
   }
 
   if (email) {
+    // Stripe receipts written without a customer id can still be matched here.
     clauses.push({
       customerEmail: {
         $regex: `^${escapeRegExp(email)}$`,
@@ -73,11 +75,19 @@ export function paymentOwnershipFilter(
     })
   }
 
+  // No identity means match nothing, so a missing session cannot leak rows.
   return (
     clauses.length > 0 ? { $or: clauses } : { _id: { $in: [] } }
   ) as Filter<Document>
 }
 
+/**
+ * Convert a raw payment document into the dashboard's `PaymentRecord`.
+ * Payments are written by the Stripe verification route (and older code paths),
+ * so field names and date types vary; this normalizes the transaction id, picks
+ * the first available payment date, and returns null when there is no usable
+ * id.
+ */
 export function normalizePayment(raw: unknown): PaymentRecord | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return null
@@ -119,6 +129,13 @@ export function normalizePayment(raw: unknown): PaymentRecord | null {
   }
 }
 
+/**
+ * Load the signed-in customer's payment history from the `payments`
+ * collection. The ownership filter matches both customer id and email because a
+ * receipt can be created from either. Rows are normalized, sorted by payment
+ * date (newest first), and any failure returns an empty list so the payments
+ * page still renders.
+ */
 export async function getCustomerPayments(
   user: BookingSessionUser
 ): Promise<PaymentRecord[]> {

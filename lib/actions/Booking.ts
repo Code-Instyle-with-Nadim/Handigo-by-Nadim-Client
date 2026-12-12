@@ -69,6 +69,16 @@ function readText(value: unknown) {
   return typeof value === "string" ? value.trim() : ""
 }
 
+/**
+ * Persist a new booking and return its id.
+ *
+ * Primary path: POST the payload to the Express backend's `/bookings` endpoint
+ * (`MONGODB_BACKEND_URI`), the canonical writer for booking records. The
+ * response shape varies, so the id is read from `result.insertedId`,
+ * `insertedId`, `result._id`, etc., defaulting to "created". If the backend is
+ * unset, rejects the request or cannot be reached, the same document is
+ * inserted directly into MongoDB so customers can still book.
+ */
 async function insertBooking(booking: Record<string, unknown>) {
   const baseUrl = process.env.MONGODB_BACKEND_URI?.trim()
 
@@ -115,11 +125,22 @@ async function insertBooking(booking: Record<string, unknown>) {
     }
   }
 
+  // Backend missing, unreachable or rejected the write: insert the same
+  // document straight into the shared MongoDB collection.
   const result = await db.collection("bookings").insertOne(booking)
 
   return result.insertedId.toString()
 }
 
+/**
+ * Create a repair request for the signed-in customer.
+ *
+ * Flow: verify the Better Auth session and customer role, validate the form
+ * values, load the approved service and its technician from MongoDB, reject a
+ * duplicate active request for the same service, snapshot the service and
+ * customer details into a booking document, and insert it through
+ * `insertBooking`. All affected dashboard paths are revalidated afterwards.
+ */
 export async function createBookingRequest(
   input: CreateBookingRequestInput
 ): Promise<CreateBookingRequestResult> {
@@ -223,6 +244,7 @@ export async function createBookingRequest(
 
     const service = await getPublicServiceById(serviceId)
 
+    // The listing must still be approved and available at request time.
     if (!service) {
       return {
         success: false,
@@ -257,12 +279,15 @@ export async function createBookingRequest(
       ],
     })
 
+    // One active request per customer/service pair prevents duplicate jobs.
     if (activeRequest) {
       return { success: false, message: DUPLICATE_REQUEST_MESSAGE }
     }
 
     const now = new Date()
 
+    // Snapshot display fields so the booking still renders if the service or
+    // technician profile changes later.
     const bookingData = {
       serviceId: service.id,
       serviceTitle: service.title,

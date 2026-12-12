@@ -14,6 +14,16 @@ function redirectTo(request: Request, path: string) {
   return Response.redirect(new URL(path, request.url), 303)
 }
 
+/**
+ * Stripe success redirect handler for customer payments.
+ *
+ * Stripe sends the browser here after checkout with `session_id`. The route
+ * re-checks the Better Auth customer session, retrieves the session from Stripe
+ * (never trusting the query string alone), verifies the paid amount against the
+ * booking, then upserts the receipt in `payments` and flips the booking to
+ * `paid`. Every failure path redirects back to the bookings page with a status
+ * the UI can display.
+ */
 export async function GET(request: Request) {
   const url = new URL(request.url)
   const sessionId = url.searchParams.get("session_id")
@@ -32,6 +42,7 @@ export async function GET(request: Request) {
   }
 
   try {
+    // Ask Stripe directly so a crafted URL cannot fake a payment.
     const checkout = await retrieveCheckoutSession(sessionId)
 
     if (checkout.payment_status !== "paid") {
@@ -52,6 +63,7 @@ export async function GET(request: Request) {
       $and: [buildIdFilter(bookingId), customerOwnershipFilter(session.user)],
     })
 
+    // Only the booking's owner may complete this payment.
     if (!booking) {
       return redirectTo(request, "/dashboard/customer/bookings?payment=failed")
     }
@@ -74,6 +86,7 @@ export async function GET(request: Request) {
           : 0
     const paidAmount = (checkout.amount_total ?? 0) / 100
 
+    // Compare what Stripe charged with what the booking expects before saving.
     if (expectedAmount <= 0 || Math.abs(paidAmount - expectedAmount) > 0.01) {
       console.error("Stripe amount mismatch for booking", bookingId, {
         expectedAmount,
@@ -85,6 +98,7 @@ export async function GET(request: Request) {
 
     const paidAt = new Date()
 
+    // Upsert keeps the write idempotent if Stripe hits this route twice.
     await paymentsCollection.updateOne(
       { bookingId: booking._id.toString() },
       {

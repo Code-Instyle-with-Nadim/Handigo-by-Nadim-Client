@@ -91,6 +91,13 @@ function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
+/**
+ * Convert a raw MongoDB booking document into the `BookingRecord` the dashboard
+ * renders. The Express backend and this app may write `_id`, `customerId` and
+ * dates as either ObjectIds or strings, so this is the single place that smooths
+ * those differences out. Returns null when the document has no usable id; every
+ * other field falls back to a safe display default.
+ */
 export function normalizeBooking(raw: unknown): BookingRecord | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return null
@@ -155,6 +162,7 @@ export function customerOwnershipFilter(
   const clauses: Filter<Document>[] = []
 
   if (customerId) {
+    // The backend may store the owner as a hex string or as a real ObjectId.
     clauses.push({ customerId })
 
     if (isObjectIdString(customerId)) {
@@ -163,6 +171,7 @@ export function customerOwnershipFilter(
   }
 
   if (email) {
+    // Older bookings only recorded the customer's email, so match it too.
     clauses.push({
       customerEmail: {
         $regex: `^${escapeRegExp(email)}$`,
@@ -171,11 +180,21 @@ export function customerOwnershipFilter(
     })
   }
 
+  // No usable identity means "match nothing" rather than "match everything".
   return (
     clauses.length > 0 ? { $or: clauses } : { _id: { $in: [] } }
   ) as Filter<Document>
 }
 
+/**
+ * Load every booking that belongs to the signed-in customer.
+ *
+ * Data comes straight from the `bookings` MongoDB collection, not from the
+ * backend's `GET /bookings` endpoint (that endpoint returns every customer's
+ * records). The ownership filter runs inside the query, normalized rows are
+ * sorted newest-first, and a database failure is logged and treated as an empty
+ * list so the page can still render.
+ */
 export async function getCustomerBookings(
   user: BookingSessionUser
 ): Promise<BookingRecord[]> {
@@ -198,6 +217,12 @@ export async function getCustomerBookings(
   }
 }
 
+/**
+ * Load one booking by id, but only when it belongs to the signed-in customer.
+ * Checkout uses this so a customer can never pay for (or even read) someone
+ * else's booking. Returns null when the id is malformed, the document is
+ * missing, ownership does not match, or the database read fails.
+ */
 export async function getCustomerBookingById(
   id: string,
   user: BookingSessionUser

@@ -2,10 +2,8 @@
 
 import { revalidatePath } from "next/cache"
 
-
 import { normalizeRole } from "@/lib/roles"
 import { getServerSession } from "@/lib/session"
-
 
 const SERVICE_CATEGORIES = [
   "Smartphone",
@@ -49,6 +47,15 @@ function isServiceMode(value: string): value is ServiceMode {
   return SERVICE_MODES.includes(value as ServiceMode)
 }
 
+/**
+ * Create a service listing for the signed-in technician.
+ *
+ * The form is validated here, then the document is POSTed to the Express
+ * backend (`MONGODB_BACKEND_URI/service`). Ownership, approval status and
+ * availability defaults are set server-side so a client cannot publish
+ * directly. The backend response supplies the new id; failures return a
+ * user-facing message.
+ */
 export async function createService(
   formData: FormData
 ): Promise<CreateServiceResult> {
@@ -137,69 +144,63 @@ export async function createService(
   const isAvailable = formData.get("isAvailable") !== "false"
   const now = new Date()
 
-try {
-  const FinalData = {
-    title,
-    category,
-    description,
-    image,
-    basePrice,
-    estimatedDuration,
-    serviceMode,
-    serviceArea,
-    technicianId: session.user.id,
-    technicianName: session.user.name || "Technician",
-    technicianEmail: session.user.email,
-    approvalStatus: "pending",
-    isAvailable,
-    createdAt: now,
-    updatedAt: now,
-  }
+  try {
+    const FinalData = {
+      title,
+      category,
+      description,
+      image,
+      basePrice,
+      estimatedDuration,
+      serviceMode,
+      serviceArea,
+      technicianId: session.user.id,
+      technicianName: session.user.name || "Technician",
+      technicianEmail: session.user.email,
+      approvalStatus: "pending",
+      isAvailable,
+      createdAt: now,
+      updatedAt: now,
+    }
 
-  const BASE_URL = process.env.MONGODB_BACKEND_URI
+    const BASE_URL = process.env.MONGODB_BACKEND_URI
 
-  if (!BASE_URL) {
-    throw new Error("Backend URL is missing")
-  }
+    if (!BASE_URL) {
+      throw new Error("Backend URL is missing")
+    }
 
-  const res = await fetch(`${BASE_URL}/service`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(FinalData),
-  })
+    const res = await fetch(`${BASE_URL}/service`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(FinalData),
+    })
 
-  const result = await res.json()
+    const result = await res.json()
 
-  if (!res.ok) {
+    if (!res.ok) {
+      return {
+        success: false,
+        message: result.message || "Unable to create service.",
+      }
+    }
+
+    revalidatePath("/dashboard/technician")
+    revalidatePath("/dashboard/technician/my-services")
+    revalidatePath("/dashboard/admin")
+    revalidatePath("/dashboard/admin/services")
+
+    return {
+      success: true,
+      id: result.id,
+    }
+  } catch (error) {
+    console.error("Unable to create service", error)
+
     return {
       success: false,
-      message: result.message || "Unable to create service.",
+      message: "Could not save your service. Please try again.",
     }
   }
-
-  revalidatePath("/dashboard/technician")
-  revalidatePath("/dashboard/technician/my-services")
-  revalidatePath("/dashboard/admin")
-  revalidatePath("/dashboard/admin/services")
-
-  return {
-    success: true,
-    id: result.id,
-  }
-
-} catch (error) {
-  console.error("Unable to create service", error)
-
-  return {
-    success: false,
-    message: "Could not save your service. Please try again.",
-  }
 }
-
-
-}  
-
-    
-

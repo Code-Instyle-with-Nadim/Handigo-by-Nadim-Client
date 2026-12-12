@@ -3,10 +3,7 @@ import { ObjectId } from "mongodb"
 
 import type { ServiceRecord } from "@/lib/dashboard-types"
 import { db } from "@/lib/mongodb"
-import {
-  isServiceCategory,
-  isServiceMode,
-} from "@/lib/service-constants"
+import { isServiceCategory, isServiceMode } from "@/lib/service-constants"
 
 const APPROVAL_STATUSES = ["pending", "approved", "rejected"] as const
 
@@ -70,7 +67,13 @@ function toObjectId(value: string) {
   return isObjectIdString(value) ? new ObjectId(value) : null
 }
 
-function normalizeService(raw: unknown): ServiceRecord | null {
+/**
+ * Convert a raw service document from MongoDB into the shared `ServiceRecord`.
+ * Services are written by the Express backend and by technician actions, so
+ * this fills in defaults for missing titles, prices, modes and approval state.
+ * Returns null when the document has no usable id.
+ */
+export function normalizeService(raw: unknown): ServiceRecord | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return null
   }
@@ -149,8 +152,7 @@ function filterAndSortServices(
     filters.category && isServiceCategory(filters.category)
       ? filters.category
       : ""
-  const mode =
-    filters.mode && isServiceMode(filters.mode) ? filters.mode : ""
+  const mode = filters.mode && isServiceMode(filters.mode) ? filters.mode : ""
   const sort = filters.sort ?? "newest"
 
   return services
@@ -189,8 +191,11 @@ function filterAndSortServices(
 }
 
 /**
- * Public listing query: only approved and currently available services are
- * ever returned from this module.
+ * Public catalog query. Data is read directly from the `services` collection
+ * and only documents that are both approved and available are returned, so
+ * pending or hidden listings never reach public pages. Search, category, mode
+ * and sorting run in memory after normalization; a failed read is logged and
+ * treated as an empty catalog.
  */
 export async function getApprovedServices(
   filters: ServiceBrowseFilters = {}
@@ -213,6 +218,12 @@ export async function getApprovedServices(
   }
 }
 
+/**
+ * Load one approved and available service by id. Wrapped in React's `cache` so
+ * a page and its metadata share a single MongoDB read per request. Returns null
+ * for malformed ids (services use ObjectIds), missing services, unapproved or
+ * hidden listings, and read failures.
+ */
 export const getPublicServiceById = cache(
   async (id: string): Promise<ServiceRecord | null> => {
     const objectId = toObjectId(id)
@@ -240,7 +251,9 @@ export const getPublicServiceById = cache(
 /**
  * The service document carries the technician's display details, but their
  * photo, area and bio live on the Better Auth user document. Look the user up
- * by id first, then by email for older listings that only stored an email.
+ * by id or email in one query, since older listings may only have stored an
+ * email. If no user matches (or the read fails), the values already on the
+ * service document are used instead.
  */
 export async function getTechnicianSummary(
   service: ServiceRecord

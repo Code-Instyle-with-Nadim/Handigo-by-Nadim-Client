@@ -5,10 +5,7 @@ import { revalidatePath } from "next/cache"
 import type { ServiceRecord } from "@/lib/dashboard-types"
 import { normalizeRole } from "@/lib/roles"
 import { getServerSession } from "@/lib/session"
-import {
-  isServiceCategory,
-  isServiceMode,
-} from "@/lib/service-constants"
+import { isServiceCategory, isServiceMode } from "@/lib/service-constants"
 
 const BASE_URL = process.env.MONGODB_BACKEND_URI
 
@@ -26,8 +23,7 @@ export type UpdateMyServiceInput = {
 }
 
 type ActionResult =
-  | { success: true; message: string }
-  | { success: false; message: string }
+  { success: true; message: string } | { success: false; message: string }
 
 type ValidatedServiceInput = {
   title: string
@@ -106,6 +102,14 @@ function normalizeService(raw: unknown): ServiceRecord | null {
   }
 }
 
+/**
+ * Fetch every service from the Express backend (`GET /service`).
+ *
+ * This is the raw data source behind `FindMyService`. `cache: "no-store"` keeps
+ * the technician dashboard fresh after edits. Throws when the backend URL is
+ * missing or the request fails, and returns [] when the payload is not an
+ * array. Rows are normalized before returning.
+ */
 async function requestAllServices() {
   if (!BASE_URL) {
     throw new Error("Backend URL is missing")
@@ -135,9 +139,12 @@ async function requestAllServices() {
 }
 
 /**
+ * Load the services owned by one technician.
+ *
  * The backend currently exposes `GET /service` and stores the owner in the
  * `technicianEmail` field. Filtering here keeps this helper working even when
  * the older `/service/:email` route is unavailable or looks at `email` only.
+ * Results are sorted newest-first; any fetch failure is logged and returns [].
  */
 export async function FindMyService(email: string): Promise<ServiceRecord[]> {
   try {
@@ -163,6 +170,11 @@ export async function FindMyService(email: string): Promise<ServiceRecord[]> {
   }
 }
 
+/**
+ * Read the technician's Better Auth session. Returns a typed failure when the
+ * caller is signed out or not a technician, so each mutation can answer with a
+ * user-facing message.
+ */
 async function getTechnicianSession() {
   const session = await getServerSession()
   const user = session?.user
@@ -188,6 +200,11 @@ async function getTechnicianSession() {
   }
 }
 
+/**
+ * Ownership check used before update/delete/availability mutations. Re-reads
+ * the technician's services from the backend and confirms the target id is in
+ * that list, so a guessed id cannot modify another technician's listing.
+ */
 async function ownsService(id: string, email: string) {
   const services = await FindMyService(email)
 
@@ -334,6 +351,11 @@ function isValidServiceId(id: string) {
   return /^[a-f\d]{24}$/i.test(id)
 }
 
+/**
+ * Update a technician-owned service through the backend. Any edit resets its
+ * approval status to `pending` so an admin re-reviews the new content before it
+ * is public again.
+ */
 export async function updateMyService(
   id: string,
   input: UpdateMyServiceInput
@@ -411,6 +433,10 @@ export async function updateMyService(
   }
 }
 
+/**
+ * Delete a technician-owned service through the backend after the ownership
+ * check, then refresh the public and dashboard service lists.
+ */
 export async function deleteMyService(id: string): Promise<ActionResult> {
   try {
     const session = await getTechnicianSession()
@@ -473,6 +499,11 @@ export async function deleteMyService(id: string): Promise<ActionResult> {
   }
 }
 
+/**
+ * Flip a technician-owned service's public availability through the backend
+ * after the ownership check. Hidden services stay in the technician's list but
+ * disappear from the public catalog.
+ */
 export async function toggleMyServiceAvailability(
   id: string,
   isAvailable: boolean

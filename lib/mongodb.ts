@@ -1,5 +1,12 @@
 import { MongoClient } from "mongodb"
 
+/**
+ * Shared data source for every direct MongoDB query in `lib/` (bookings,
+ * payments, services, users and admin stats). The URI comes from the
+ * environment; the localhost fallback keeps `next dev` usable when no env file
+ * is present. The same database is written by the Express backend, which is why
+ * the dashboard can query it without an HTTP request.
+ */
 const mongoUri =
   process.env.MONGODB_CONNECT_URI?.trim() ||
   process.env.MONGODB_URI?.trim() ||
@@ -26,4 +33,8 @@ if (process.env.NODE_ENV !== "production") {
   globalForMongo.handigoMongoClient = mongoClient
 }
 
+/**
+ * The database handle every `db.collection(...)` call in `lib/` uses. Reusing
+ * one client/database keeps reads on the same connection pool as Better Auth.
+ */
 export const db = mongoClient.db(mongoDatabase)
