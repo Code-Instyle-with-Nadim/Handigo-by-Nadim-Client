@@ -53,9 +53,13 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
       exact: true,
     },
     { title: "Manage Users", href: "/dashboard/admin/users", icon: Users },
-    { title: "Service Approval", href: "/dashboard/admin/services", icon: Wrench },
     {
-      title: " All Bookings",
+      title: "Service Approval",
+      href: "/dashboard/admin/services",
+      icon: Wrench,
+    },
+    {
+      title: "All Bookings",
       href: "/dashboard/admin/bookings",
       icon: CalendarDays,
     },
@@ -213,7 +217,7 @@ export default function DeshboardSidebar() {
   const navItems = NAV_BY_ROLE[role]
 
   return (
-    <Sidebar collapsible="icon" className="top-[82px] h-auto">
+    <Sidebar collapsible="icon">
       <SidebarHeader className="border-b border-sidebar-border/70 p-2.5">
         <BrandLogo
           href={roleMeta.dashboardHref}

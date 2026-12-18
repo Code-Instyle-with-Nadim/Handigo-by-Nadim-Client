@@ -73,10 +73,7 @@ export const auth = betterAuth({
 
       // Mirror the client-side password rules on the server, so the API can
       // only ever store passwords that satisfy the same requirements.
-      if (
-        ctx.path === "/sign-up/email" &&
-        typeof body?.password === "string"
-      ) {
+      if (ctx.path === "/sign-up/email" && typeof body?.password === "string") {
         const password = body.password
 
         if (
@@ -93,15 +90,85 @@ export const auth = betterAuth({
 
       // Roles are chosen once at sign-up. Admins are promoted directly in the
       // database, never through a client-side profile update.
-      if (
-        ctx.path === "/update-user" &&
-        body &&
-        Object.prototype.hasOwnProperty.call(body, "role")
-      ) {
-        throw new APIError("BAD_REQUEST", {
-          code: "ROLE_NOT_EDITABLE",
-          message: "Your role cannot be changed after sign-up.",
-        })
+      if (ctx.path === "/update-user" && body) {
+        if (Object.prototype.hasOwnProperty.call(body, "role")) {
+          throw new APIError("BAD_REQUEST", {
+            code: "ROLE_NOT_EDITABLE",
+            message: "Your role cannot be changed after sign-up.",
+          })
+        }
+
+        if (Object.prototype.hasOwnProperty.call(body, "email")) {
+          throw new APIError("BAD_REQUEST", {
+            code: "EMAIL_NOT_EDITABLE",
+            message: "Your email cannot be changed from the profile page.",
+          })
+        }
+
+        if (typeof body.name === "string") {
+          const name = body.name.trim()
+
+          if (name.length < 2 || name.length > 80) {
+            throw new APIError("BAD_REQUEST", {
+              code: "INVALID_NAME",
+              message: "Name must be between 2 and 80 characters.",
+            })
+          }
+
+          body.name = name
+        }
+
+        if (typeof body.phone === "string") {
+          const phone = body.phone.trim()
+
+          if (phone.length > 30) {
+            throw new APIError("BAD_REQUEST", {
+              code: "INVALID_PHONE",
+              message: "Phone must be 30 characters or fewer.",
+            })
+          }
+
+          body.phone = phone
+        }
+
+        if (typeof body.area === "string") {
+          const area = body.area.trim()
+
+          if (area.length > 80) {
+            throw new APIError("BAD_REQUEST", {
+              code: "INVALID_AREA",
+              message: "Area must be 80 characters or fewer.",
+            })
+          }
+
+          body.area = area
+        }
+
+        if (typeof body.bio === "string") {
+          const bio = body.bio.trim()
+
+          if (bio.length > 500) {
+            throw new APIError("BAD_REQUEST", {
+              code: "INVALID_BIO",
+              message: "Bio must be 500 characters or fewer.",
+            })
+          }
+
+          body.bio = bio
+        }
+
+        if (typeof body.image === "string") {
+          const image = body.image.trim()
+
+          if (image && !/^https?:\/\//i.test(image)) {
+            throw new APIError("BAD_REQUEST", {
+              code: "INVALID_IMAGE",
+              message: "Profile photo must be a hosted image URL.",
+            })
+          }
+
+          body.image = image
+        }
       }
     }),
   },

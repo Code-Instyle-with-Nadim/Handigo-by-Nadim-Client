@@ -2,12 +2,9 @@ import type { Metadata, Viewport } from "next"
 import { Geist_Mono, Manrope, Sora } from "next/font/google"
 
 import "./globals.css"
-import { ThemeProvider } from "@/components/theme-provider"
+import { SiteChrome } from "@/components/site/site-chrome"
 import { SITE } from "@/lib/site-data"
 import { cn } from "@/lib/utils"
-import { SiteFooter } from "@/components/site/site-footer"
-import { SiteHeader } from "@/components/site/site-header"
-import { Toaster } from "sonner"
 
 const manrope = Manrope({
   subsets: ["latin"],
@@ -67,17 +64,11 @@ export default function RootLayout({
         manrope.variable,
         sora.variable,
         geistMono.variable,
-        "font-sans",
+        "font-sans"
       )}
     >
       <body>
-        
-       <main className="flex min-h-svh flex-col">
-            <SiteHeader />
-            <main className="flex-1">{children}</main>
-            <Toaster position="top-right" richColors />
-            <SiteFooter/>
-          </main>
+        <SiteChrome>{children}</SiteChrome>
       </body>
     </html>
   )

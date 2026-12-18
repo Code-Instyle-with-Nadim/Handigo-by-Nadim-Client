@@ -67,6 +67,8 @@ export default async function ServicesPage({
   const rawMode = readParam(params.mode)
   const rawSort = readParam(params.sort)
 
+  console.log(params)
+
   const filters = {
     q: readParam(params.q).slice(0, 80),
     category: isServiceCategory(rawCategory) ? rawCategory : "",
@@ -76,7 +78,13 @@ export default async function ServicesPage({
       : "newest",
   }
 
-  const services = await getApprovedServices(filters)
+  console.log("Filters:", filters)
+  const urlSearchParams = new URLSearchParams(filters as Record<string, string>);
+  const query = urlSearchParams.toString() ? `?${urlSearchParams.toString()}` : "";
+  console.log("Query:", query)
+
+
+  const services = await getApprovedServices(query)
   const hasFilters = Boolean(
     filters.q ||
       filters.category ||
@@ -329,7 +337,7 @@ export default async function ServicesPage({
                   </Badge>
 
                   <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-brand-deep/75 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur">
-                    {service.serviceMode === "Home Visit" ? (
+                    {service.serviceMode === "home-visit" ? (
                       <House className="size-3" />
                     ) : (
                       <Store className="size-3" />

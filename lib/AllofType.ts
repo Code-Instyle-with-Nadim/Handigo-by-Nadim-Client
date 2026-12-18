@@ -17,3 +17,4 @@ export interface ServiceDataType {
   createdAt: Date;
   updatedAt: Date;
 }
+

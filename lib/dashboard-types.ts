@@ -11,8 +11,7 @@ export type BookingStatus =
 export type PaymentStatus = "unpaid" | "paid"
 
 export type ApprovalStatus = "pending" | "approved" | "rejected"
-
-export type ServiceMode = "Home Visit" | "Shop Drop-off"
+export type ServiceMode = "home-visit" | "shop-drop-off";
 
 export type ServiceRecord = {
   id: string

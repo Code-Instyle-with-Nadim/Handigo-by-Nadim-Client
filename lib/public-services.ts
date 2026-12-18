@@ -7,6 +7,8 @@ import { isServiceCategory, isServiceMode } from "@/lib/service-constants"
 
 const APPROVAL_STATUSES = ["pending", "approved", "rejected"] as const
 
+const baseUrl = process.env.MONGODB_BACKEND_URI?.trim() 
+
 export type ServiceBrowseFilters = {
   q?: string
   category?: string
@@ -98,7 +100,7 @@ export function normalizeService(raw: unknown): ServiceRecord | null {
   const rawMode = asString(record.serviceMode)
   const serviceMode = isServiceMode(rawMode)
     ? (rawMode as ServiceRecord["serviceMode"])
-    : "Home Visit"
+    : "home-visit"
 
   return {
     id,
@@ -198,20 +200,26 @@ function filterAndSortServices(
  * treated as an empty catalog.
  */
 export async function getApprovedServices(
-  filters: ServiceBrowseFilters = {}
-): Promise<ServiceRecord[]> {
+  query: string 
+) {
+
   try {
-    const rawServices = await db
-      .collection("services")
-      .find({ approvalStatus: "approved", isAvailable: true })
-      .toArray()
+const response = await fetch(`${baseUrl}/service/approved${query}`, {
+  cache: "no-store",
+})
 
-    const services = rawServices
-      .map(normalizeService)
-      .filter((service): service is ServiceRecord => service !== null)
+console.log("Status:", response.status)
+console.log("URL:", response.url)
 
-    return filterAndSortServices(services, filters)
-  } catch (error) {
+const result = await response.json()
+
+console.log("API Result:", result)
+
+if (!response.ok) {
+  throw new Error(JSON.stringify(result))
+}
+
+return result.data  } catch (error) {
     console.error("Unable to load approved services", error)
 
     return []
