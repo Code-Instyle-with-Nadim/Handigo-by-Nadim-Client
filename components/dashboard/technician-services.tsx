@@ -267,7 +267,7 @@ export function TechnicianServices({
                       {formatCurrency(service.basePrice)}
                     </p>
                     <p className="mt-0.5 text-[10px] text-muted-foreground">
-                      {service.duration}
+                      {service.estimatedDuration}
                     </p>
                   </td>
 

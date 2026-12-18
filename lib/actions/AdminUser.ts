@@ -2,8 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 
-import { buildIdFilter, toObjectId } from "@/lib/collections"
-import { db } from "@/lib/mongodb"
+import { backendRequest } from "@/lib/backend"
 import { normalizeRole, type UserRole } from "@/lib/roles"
 import { getServerSession } from "@/lib/session"
 
@@ -43,9 +42,9 @@ async function requireAdmin() {
 /**
  * Change another user's role from the admin users page.
  *
- * Looks the user up in the `user` collection with the id filter that handles
- * both ObjectId and string ids, refuses changing your own role, validates the
- * role against the assignable list, then revalidates the admin views.
+ * The Express backend's `PATCH /users/:id/role` endpoint validates the role
+ * and refuses changing the caller's own role, then updates the user record.
+ * The admin views are revalidated afterwards.
  */
 export async function updateUserRole(
   userId: string,
@@ -64,21 +63,9 @@ export async function updateUserRole(
       return { success: false, message: "That user could not be found." }
     }
 
-    if (targetId === String(admin.user.id)) {
-      return {
-        success: false,
-        message: "You cannot change your own role.",
-      }
-    }
+    const actorId = String(admin.user.id)
 
-    const targetObjectId = toObjectId(targetId)
-    const selfObjectId = toObjectId(String(admin.user.id))
-
-    if (
-      targetObjectId !== null &&
-      selfObjectId !== null &&
-      targetObjectId.equals(selfObjectId)
-    ) {
+    if (targetId.toLowerCase() === actorId.toLowerCase()) {
       return {
         success: false,
         message: "You cannot change your own role.",
@@ -92,17 +79,22 @@ export async function updateUserRole(
       }
     }
 
-    const result = await db
-      .collection("user")
-      .updateOne(buildIdFilter(targetId), {
-        $set: {
+    const result = await backendRequest<{ message?: string }>(
+      `/users/${encodeURIComponent(targetId)}/role`,
+      {
+        method: "PATCH",
+        body: {
           role,
-          updatedAt: new Date(),
+          actorId,
         },
-      })
+      }
+    )
 
-    if (result.matchedCount === 0) {
-      return { success: false, message: "That user could not be found." }
+    if (!result.ok) {
+      return {
+        success: false,
+        message: result.message || "That user could not be found.",
+      }
     }
 
     revalidatePath("/dashboard/admin")

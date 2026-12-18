@@ -15,7 +15,8 @@ import {
 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
+import { ServiceFilters } from "@/components/services/service-filters"
 import {
   Empty,
   EmptyContent,
@@ -24,13 +25,12 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { Input } from "@/components/ui/input"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { formatPrice } from "@/lib/format"
+import { SERVICE_MODE_META } from "@/lib/dashboard-constants"
 import { getApprovedServices } from "@/lib/public-services"
 import {
   SERVICE_CATEGORIES,
-  SERVICE_MODES,
+  SERVICE_SORT_OPTIONS,
   isServiceCategory,
   isServiceMode,
 } from "@/lib/service-constants"
@@ -43,13 +43,6 @@ export const metadata: Metadata = {
 }
 
 export const dynamic = "force-dynamic"
-
-const SORT_OPTIONS = [
-  { value: "newest", label: "Newest first" },
-  { value: "oldest", label: "Oldest first" },
-  { value: "price-low", label: "Price: low to high" },
-  { value: "price-high", label: "Price: high to low" },
-] as const
 
 type ServicesPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>
@@ -67,22 +60,16 @@ export default async function ServicesPage({
   const rawMode = readParam(params.mode)
   const rawSort = readParam(params.sort)
 
-  console.log(params)
-
   const filters = {
     q: readParam(params.q).slice(0, 80),
     category: isServiceCategory(rawCategory) ? rawCategory : "",
     mode: isServiceMode(rawMode) ? rawMode : "",
-    sort: SORT_OPTIONS.some((option) => option.value === rawSort)
+    sort: SERVICE_SORT_OPTIONS.some((option) => option.value === rawSort)
       ? rawSort
       : "newest",
   }
 
-  console.log("Filters:", filters)
-  const urlSearchParams = new URLSearchParams(filters as Record<string, string>);
-  const query = urlSearchParams.toString() ? `?${urlSearchParams.toString()}` : "";
-  console.log("Query:", query)
-
+  const query = `?${new URLSearchParams(filters).toString()}`
 
   const services = await getApprovedServices(query)
   const hasFilters = Boolean(
@@ -160,91 +147,7 @@ export default async function ServicesPage({
       </section>
 
       <section className="page-shell -mt-5 sm:-mt-7">
-        <form
-          action="/services"
-          method="get"
-          className="relative z-10 grid gap-2.5 rounded-2xl border border-border bg-card/95 p-3 shadow-[0_24px_60px_-50px_rgba(7,26,51,0.65)] backdrop-blur md:grid-cols-[minmax(0,1fr)_10rem_10rem_11rem_auto]"
-        >
-          <div className="relative">
-            <label htmlFor="service-search" className="sr-only">
-              Search services
-            </label>
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground/70" />
-            <Input
-              id="service-search"
-              name="q"
-              type="search"
-              defaultValue={filters.q}
-              placeholder="Search title, category or area…"
-              className="h-10 rounded-xl pl-9"
-            />
-          </div>
-
-          <NativeSelect
-            id="service-category"
-            name="category"
-            defaultValue={filters.category}
-            aria-label="Filter by category"
-            className="w-full [&>select]:h-10 [&>select]:rounded-xl"
-          >
-            <NativeSelectOption value="">All categories</NativeSelectOption>
-            {SERVICE_CATEGORIES.map((category) => (
-              <NativeSelectOption key={category} value={category}>
-                {category}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-
-          <NativeSelect
-            id="service-mode"
-            name="mode"
-            defaultValue={filters.mode}
-            aria-label="Filter by service mode"
-            className="w-full [&>select]:h-10 [&>select]:rounded-xl"
-          >
-            <NativeSelectOption value="">Any service mode</NativeSelectOption>
-            {SERVICE_MODES.map((mode) => (
-              <NativeSelectOption key={mode} value={mode}>
-                {mode}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-
-          <NativeSelect
-            id="service-sort"
-            name="sort"
-            defaultValue={filters.sort}
-            aria-label="Sort services"
-            className="w-full [&>select]:h-10 [&>select]:rounded-xl"
-          >
-            {SORT_OPTIONS.map((option) => (
-              <NativeSelectOption key={option.value} value={option.value}>
-                {option.label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-
-          <div className="flex items-center gap-2">
-            <Button
-              type="submit"
-              className="h-10 flex-1 rounded-xl px-4 text-[12px] font-semibold md:flex-none"
-            >
-              <Search className="size-4" />
-              Apply
-            </Button>
-            {hasFilters ? (
-              <Link
-                href="/services"
-                className={cn(
-                  buttonVariants({ variant: "ghost" }),
-                  "h-10 rounded-xl px-3 text-[12px] font-semibold"
-                )}
-              >
-                Reset
-              </Link>
-            ) : null}
-          </div>
-        </form>
+        <ServiceFilters filters={filters} hasFilters={hasFilters} />
       </section>
 
       <section className="page-shell py-8 sm:py-10">
@@ -342,7 +245,7 @@ export default async function ServicesPage({
                     ) : (
                       <Store className="size-3" />
                     )}
-                    {service.serviceMode}
+                    {SERVICE_MODE_META[service.serviceMode] ?? service.serviceMode}
                   </span>
                 </div>
 

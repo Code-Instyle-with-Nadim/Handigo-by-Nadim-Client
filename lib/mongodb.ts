@@ -1,11 +1,8 @@
 import { MongoClient } from "mongodb"
 
 /**
- * Shared data source for every direct MongoDB query in `lib/` (bookings,
- * payments, services, users and admin stats). The URI comes from the
- * environment; the localhost fallback keeps `next dev` usable when no env file
- * is present. The same database is written by the Express backend, which is why
- * the dashboard can query it without an HTTP request.
+ * Better Auth MongoDB adapter connection. Application reads and writes go
+ * through the Express backend (`lib/backend.ts`), not this handle.
  */
 const mongoUri =
   process.env.MONGODB_CONNECT_URI?.trim() ||
@@ -34,7 +31,7 @@ if (process.env.NODE_ENV !== "production") {
 }
 
 /**
- * The database handle every `db.collection(...)` call in `lib/` uses. Reusing
- * one client/database keeps reads on the same connection pool as Better Auth.
+ * Database handle used by the Better Auth MongoDB adapter configured in
+ * `lib/auth.ts`.
  */
 export const db = mongoClient.db(mongoDatabase)

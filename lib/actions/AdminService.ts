@@ -2,8 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 
-import { buildIdFilter } from "@/lib/collections"
-import { db } from "@/lib/mongodb"
+import { backendRequest } from "@/lib/backend"
 import { normalizeRole } from "@/lib/roles"
 import { getServerSession } from "@/lib/session"
 
@@ -37,10 +36,10 @@ async function requireAdmin() {
 /**
  * Approve or reject a service from the admin dashboard.
  *
- * Updates the shared `services` collection by id (matching either an ObjectId
- * or a hex string), records who reviewed it and when, then revalidates the
- * public catalog and both dashboards. Returns a friendly failure when the
- * service is missing or the caller is not an admin.
+ * Calls the Express backend's `PATCH /service/:id` endpoint, which records the
+ * approval status, reviewer and timestamp, then revalidates the public catalog
+ * and both dashboards. Returns a friendly failure when the service is missing
+ * or the caller is not an admin.
  */
 export async function setServiceApprovalStatus(
   serviceId: string,
@@ -64,19 +63,23 @@ export async function setServiceApprovalStatus(
     }
 
     const now = new Date()
-    const result = await db
-      .collection("services")
-      .updateOne(buildIdFilter(targetId), {
-        $set: {
+    const result = await backendRequest<{ message?: string }>(
+      `/service/${encodeURIComponent(targetId)}`,
+      {
+        method: "PATCH",
+        body: {
           approvalStatus: status,
-          reviewedAt: now,
+          reviewedAt: now.toISOString(),
           reviewedBy: admin.user.email || String(admin.user.id),
-          updatedAt: now,
         },
-      })
+      }
+    )
 
-    if (result.matchedCount === 0) {
-      return { success: false, message: "That service could not be found." }
+    if (!result.ok) {
+      return {
+        success: false,
+        message: result.message || "That service could not be found.",
+      }
     }
 
     revalidatePath("/services")

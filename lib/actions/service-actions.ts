@@ -4,11 +4,7 @@ import { revalidatePath } from "next/cache"
 
 import { requireActionUser } from "@/lib/actions/guard"
 import type { ActionResult } from "@/lib/actions/action-result"
-import {
-  servicesCollection,
-  toObjectId,
-  type ServiceDoc,
-} from "@/lib/collections"
+import { backendRequest } from "@/lib/backend"
 import type { ServiceMode } from "@/lib/dashboard-types"
 import { SERVICE_CATEGORIES } from "@/lib/site-data"
 
@@ -107,6 +103,19 @@ function revalidateServicePaths() {
   revalidatePath("/dashboard/admin/services")
 }
 
+function toServicePayload(value: NormalizedServiceInput) {
+  return {
+    title: value.title,
+    category: value.category,
+    description: value.description,
+    image: value.image,
+    basePrice: value.basePrice,
+    estimatedDuration: value.duration,
+    serviceMode: value.serviceMode,
+    serviceArea: value.serviceArea,
+  }
+}
+
 export async function createService(
   input: ServiceInput
 ): Promise<ActionResult<{ id: string }>> {
@@ -122,27 +131,52 @@ export async function createService(
     return { ok: false, error: normalized.error }
   }
 
-  const now = new Date()
-  const doc: Omit<ServiceDoc, "_id"> = {
-    ...normalized.value,
-    technicianId: guard.user.id,
-    technicianName: guard.user.name || guard.user.email,
-    technicianEmail: guard.user.email,
-    approvalStatus: "pending",
-    isAvailable: true,
-    createdAt: now,
-    updatedAt: now,
-  }
+  try {
+    const result = await backendRequest<{ id?: string; message?: string }>(
+      "/service",
+      {
+        method: "POST",
+        body: {
+          ...toServicePayload(normalized.value),
+          technicianId: guard.user.id,
+          technicianName: guard.user.name || guard.user.email,
+          technicianEmail: guard.user.email,
+          isAvailable: true,
+        },
+      }
+    )
 
-  const result = await servicesCollection.insertOne(doc as ServiceDoc)
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: result.message || "Could not save your service. Please try again.",
+      }
+    }
 
-  revalidateServicePaths()
+    const id = typeof result.data?.id === "string" ? result.data.id : ""
 
-  return {
-    ok: true,
-    message:
-      "Service submitted successfully. It is waiting for admin approval.",
-    data: { id: result.insertedId.toString() },
+    if (!id) {
+      return {
+        ok: false,
+        error: "Could not save your service. Please try again.",
+      }
+    }
+
+    revalidateServicePaths()
+
+    return {
+      ok: true,
+      message:
+        "Service submitted successfully. It is waiting for admin approval.",
+      data: { id },
+    }
+  } catch (error) {
+    console.error("Unable to create service", error)
+
+    return {
+      ok: false,
+      error: "Could not save your service. Please try again.",
+    }
   }
 }
 
@@ -156,7 +190,7 @@ export async function updateService(
     return { ok: false, error: guard.error }
   }
 
-  const id = toObjectId(serviceId)
+  const id = serviceId?.trim() ?? ""
 
   if (!id) {
     return { ok: false, error: "That service could not be found." }
@@ -168,33 +202,43 @@ export async function updateService(
     return { ok: false, error: normalized.error }
   }
 
-  const result = await servicesCollection.updateOne(
-    {
-      _id: id,
-      $or: [
-        { technicianId: guard.user.id },
-        { technicianEmail: guard.user.email },
-      ],
-    },
-    {
-      $set: {
-        ...normalized.value,
-        approvalStatus: "pending",
-        updatedAt: new Date(),
-      },
+  try {
+    const result = await backendRequest<{ message?: string }>(
+      `/service/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        query: {
+          ownerEmail: guard.user.email,
+          ownerId: guard.user.id,
+        },
+        body: {
+          ...toServicePayload(normalized.value),
+          approvalStatus: "pending",
+        },
+      }
+    )
+
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: result.message || "That service could not be found.",
+      }
     }
-  )
 
-  if (result.matchedCount === 0) {
-    return { ok: false, error: "That service could not be found." }
-  }
+    revalidateServicePaths()
 
-  revalidateServicePaths()
+    return {
+      ok: true,
+      message:
+        "Service updated. It has been sent back to the admin queue for approval.",
+    }
+  } catch (error) {
+    console.error("Unable to update service", error)
 
-  return {
-    ok: true,
-    message:
-      "Service updated. It has been sent back to the admin queue for approval.",
+    return {
+      ok: false,
+      error: "Could not update your service. Please try again.",
+    }
   }
 }
 
@@ -205,27 +249,42 @@ export async function deleteService(serviceId: string): Promise<ActionResult> {
     return { ok: false, error: guard.error }
   }
 
-  const id = toObjectId(serviceId)
+  const id = serviceId?.trim() ?? ""
 
   if (!id) {
     return { ok: false, error: "That service could not be found." }
   }
 
-  const result = await servicesCollection.deleteOne({
-    _id: id,
-    $or: [
-      { technicianId: guard.user.id },
-      { technicianEmail: guard.user.email },
-    ],
-  })
+  try {
+    const result = await backendRequest<{ message?: string }>(
+      `/service/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+        query: {
+          ownerEmail: guard.user.email,
+          ownerId: guard.user.id,
+        },
+      }
+    )
 
-  if (result.deletedCount === 0) {
-    return { ok: false, error: "That service could not be found." }
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: result.message || "That service could not be found.",
+      }
+    }
+
+    revalidateServicePaths()
+
+    return { ok: true, message: "Service deleted." }
+  } catch (error) {
+    console.error("Unable to delete service", error)
+
+    return {
+      ok: false,
+      error: "Could not delete this service. Please try again.",
+    }
   }
-
-  revalidateServicePaths()
-
-  return { ok: true, message: "Service deleted." }
 }
 
 export async function toggleServiceAvailability(
@@ -238,39 +297,49 @@ export async function toggleServiceAvailability(
     return { ok: false, error: guard.error }
   }
 
-  const id = toObjectId(serviceId)
+  const id = serviceId?.trim() ?? ""
 
   if (!id) {
     return { ok: false, error: "That service could not be found." }
   }
 
-  const result = await servicesCollection.updateOne(
-    {
-      _id: id,
-      $or: [
-        { technicianId: guard.user.id },
-        { technicianEmail: guard.user.email },
-      ],
-    },
-    {
-      $set: {
-        isAvailable: Boolean(isAvailable),
-        updatedAt: new Date(),
-      },
+  try {
+    const result = await backendRequest<{ message?: string }>(
+      `/service/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        query: {
+          ownerEmail: guard.user.email,
+          ownerId: guard.user.id,
+        },
+        body: {
+          isAvailable: Boolean(isAvailable),
+        },
+      }
+    )
+
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: result.message || "That service could not be found.",
+      }
     }
-  )
 
-  if (result.matchedCount === 0) {
-    return { ok: false, error: "That service could not be found." }
-  }
+    revalidateServicePaths()
 
-  revalidateServicePaths()
+    return {
+      ok: true,
+      message: isAvailable
+        ? "Service is now available to customers."
+        : "Service hidden. It no longer appears on public pages.",
+    }
+  } catch (error) {
+    console.error("Unable to toggle service availability", error)
 
-  return {
-    ok: true,
-    message: isAvailable
-      ? "Service is now available to customers."
-      : "Service hidden. It no longer appears on public pages.",
+    return {
+      ok: false,
+      error: "Could not change availability. Please try again.",
+    }
   }
 }
 
@@ -288,33 +357,47 @@ export async function setServiceApproval(
     return { ok: false, error: "Please choose a valid approval status." }
   }
 
-  const id = toObjectId(serviceId)
+  const id = serviceId?.trim() ?? ""
 
   if (!id) {
     return { ok: false, error: "That service could not be found." }
   }
 
-  const result = await servicesCollection.updateOne(
-    { _id: id },
-    {
-      $set: {
-        approvalStatus,
-        updatedAt: new Date(),
-      },
+  try {
+    const result = await backendRequest<{ message?: string }>(
+      `/service/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        body: {
+          approvalStatus,
+          reviewedAt: new Date().toISOString(),
+          reviewedBy: guard.user.email || guard.user.id,
+        },
+      }
+    )
+
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: result.message || "That service could not be found.",
+      }
     }
-  )
 
-  if (result.matchedCount === 0) {
-    return { ok: false, error: "That service could not be found." }
-  }
+    revalidateServicePaths()
 
-  revalidateServicePaths()
+    return {
+      ok: true,
+      message:
+        approvalStatus === "approved"
+          ? "Service approved and published."
+          : "Service rejected. The technician can edit and resubmit it.",
+    }
+  } catch (error) {
+    console.error("Unable to review service", error)
 
-  return {
-    ok: true,
-    message:
-      approvalStatus === "approved"
-        ? "Service approved and published."
-        : "Service rejected. The technician can edit and resubmit it.",
+    return {
+      ok: false,
+      error: "Could not review this service. Please try again.",
+    }
   }
 }

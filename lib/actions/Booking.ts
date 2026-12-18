@@ -1,24 +1,10 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { ObjectId } from "mongodb"
 
-import { db } from "@/lib/mongodb"
-import {
-  getPublicServiceById,
-  getTechnicianSummary,
-} from "@/lib/public-services"
+import { backendRequest } from "@/lib/backend"
 import { normalizeRole } from "@/lib/roles"
 import { getServerSession } from "@/lib/session"
-
-const ACTIVE_BOOKING_STATUSES = [
-  "requested",
-  "accepted",
-  "in-progress",
-] as const
-
-const DUPLICATE_REQUEST_MESSAGE =
-  "You already have an active request for this service"
 
 export type CreateBookingRequestInput = {
   serviceId: string
@@ -32,12 +18,15 @@ export type CreateBookingRequestResult =
   | { success: true; bookingId: string; message: string }
   | { success: false; message: string }
 
-function isObjectIdString(value: string) {
-  return /^[a-f\d]{24}$/i.test(value)
+type BookingRequestResponse = {
+  success?: boolean
+  bookingId?: string
+  id?: string
+  message?: string
 }
 
-function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+function isObjectIdString(value: string) {
+  return /^[a-f\d]{24}$/i.test(value)
 }
 
 function parseDateInput(value: string) {
@@ -70,76 +59,13 @@ function readText(value: unknown) {
 }
 
 /**
- * Persist a new booking and return its id.
- *
- * Primary path: POST the payload to the Express backend's `/bookings` endpoint
- * (`MONGODB_BACKEND_URI`), the canonical writer for booking records. The
- * response shape varies, so the id is read from `result.insertedId`,
- * `insertedId`, `result._id`, etc., defaulting to "created". If the backend is
- * unset, rejects the request or cannot be reached, the same document is
- * inserted directly into MongoDB so customers can still book.
- */
-async function insertBooking(booking: Record<string, unknown>) {
-  const baseUrl = process.env.MONGODB_BACKEND_URI?.trim()
-
-  if (baseUrl) {
-    try {
-      const response = await fetch(`${baseUrl}/bookings`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(booking),
-      })
-
-      if (response.ok) {
-        const data = (await response.json().catch(() => null)) as Record<
-          string,
-          unknown
-        > | null
-        const result =
-          data?.result && typeof data.result === "object"
-            ? (data.result as Record<string, unknown>)
-            : null
-
-        return (
-          readText(result?.insertedId) ||
-          readText(data?.insertedId) ||
-          readText(result?._id) ||
-          readText(data?._id) ||
-          readText(result?.id) ||
-          readText(data?.id) ||
-          "created"
-        )
-      }
-
-      console.error(
-        "Booking backend rejected the request with status",
-        response.status
-      )
-    } catch (error) {
-      console.error(
-        "Booking backend unavailable; inserting directly into MongoDB",
-        error
-      )
-    }
-  }
-
-  // Backend missing, unreachable or rejected the write: insert the same
-  // document straight into the shared MongoDB collection.
-  const result = await db.collection("bookings").insertOne(booking)
-
-  return result.insertedId.toString()
-}
-
-/**
  * Create a repair request for the signed-in customer.
  *
- * Flow: verify the Better Auth session and customer role, validate the form
- * values, load the approved service and its technician from MongoDB, reject a
- * duplicate active request for the same service, snapshot the service and
- * customer details into a booking document, and insert it through
- * `insertBooking`. All affected dashboard paths are revalidated afterwards.
+ * The form is validated here (and again by the backend), then the Express
+ * backend's `POST /bookings/request` endpoint loads the approved service,
+ * checks for duplicate active requests, snapshots the service and technician
+ * details, and inserts the booking. All affected dashboard paths are
+ * revalidated afterwards.
  */
 export async function createBookingRequest(
   input: CreateBookingRequestInput
@@ -242,77 +168,33 @@ export async function createBookingRequest(
       }
     }
 
-    const service = await getPublicServiceById(serviceId)
+    const result = await backendRequest<BookingRequestResponse>(
+      "/bookings/request",
+      {
+        method: "POST",
+        body: {
+          serviceId,
+          customerId,
+          customerName,
+          customerEmail,
+          phone,
+          address,
+          preferredDate,
+          problemDescription,
+        },
+      }
+    )
 
-    // The listing must still be approved and available at request time.
-    if (!service) {
+    if (!result.ok) {
       return {
         success: false,
-        message: "This service is no longer available.",
+        message:
+          result.message || "Could not send your request. Please try again.",
       }
     }
 
-    const technician = await getTechnicianSummary(service)
-    const customerIds: (string | ObjectId)[] = [customerId]
-
-    if (isObjectIdString(customerId)) {
-      customerIds.push(new ObjectId(customerId))
-    }
-
-    const serviceIds: (string | ObjectId)[] = [service.id]
-
-    if (isObjectIdString(service.id)) {
-      serviceIds.push(new ObjectId(service.id))
-    }
-
-    const activeRequest = await db.collection("bookings").findOne({
-      serviceId: { $in: serviceIds },
-      status: { $in: [...ACTIVE_BOOKING_STATUSES] },
-      $or: [
-        { customerId: { $in: customerIds } },
-        {
-          customerEmail: {
-            $regex: `^${escapeRegExp(customerEmail)}$`,
-            $options: "i",
-          },
-        },
-      ],
-    })
-
-    // One active request per customer/service pair prevents duplicate jobs.
-    if (activeRequest) {
-      return { success: false, message: DUPLICATE_REQUEST_MESSAGE }
-    }
-
-    const now = new Date()
-
-    // Snapshot display fields so the booking still renders if the service or
-    // technician profile changes later.
-    const bookingData = {
-      serviceId: service.id,
-      serviceTitle: service.title,
-      serviceImage: service.image,
-      category: service.category,
-      basePrice: service.basePrice,
-      finalAmount: null,
-      customerId,
-      customerName,
-      customerEmail,
-      customerPhone: phone,
-      customerAddress: address,
-      technicianId: technician.id || service.technicianId,
-      technicianName:
-        technician.name || service.technicianName || "HandiGo! technician",
-      technicianEmail: technician.email || service.technicianEmail,
-      preferredDate,
-      problemDescription,
-      status: "requested",
-      paymentStatus: "unpaid",
-      createdAt: now,
-      updatedAt: now,
-    }
-
-    const bookingId = await insertBooking(bookingData)
+    const bookingId =
+      readText(result.data?.bookingId) || readText(result.data?.id) || "created"
 
     revalidatePath("/dashboard/customer")
     revalidatePath("/dashboard/customer/bookings")
@@ -324,19 +206,10 @@ export async function createBookingRequest(
     return {
       success: true,
       bookingId,
-      message: "Repair request sent.",
+      message: readText(result.data?.message) || "Repair request sent.",
     }
   } catch (error) {
     console.error("Unable to create booking request", error)
-
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      (error as { code?: number }).code === 11000
-    ) {
-      return { success: false, message: DUPLICATE_REQUEST_MESSAGE }
-    }
 
     return {
       success: false,

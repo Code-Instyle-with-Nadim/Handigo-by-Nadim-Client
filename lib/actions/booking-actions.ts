@@ -4,8 +4,12 @@ import { revalidatePath } from "next/cache"
 
 import type { ActionResult } from "@/lib/actions/action-result"
 import { requireActionUser } from "@/lib/actions/guard"
-import { bookingsCollection, toObjectId } from "@/lib/collections"
+import { backendRequest } from "@/lib/backend"
 import type { BookingStatus } from "@/lib/dashboard-types"
+
+function isObjectIdString(value: string) {
+  return /^[a-f\d]{24}$/i.test(value)
+}
 
 function revalidateBookingPaths() {
   revalidatePath("/dashboard/customer")
@@ -25,47 +29,52 @@ export async function cancelBooking(bookingId: string): Promise<ActionResult> {
     return { ok: false, error: guard.error }
   }
 
-  const id = toObjectId(bookingId)
+  const id = bookingId?.trim() ?? ""
 
-  if (!id) {
+  if (!isObjectIdString(id)) {
     return { ok: false, error: "That booking could not be found." }
   }
 
-  const result = await bookingsCollection.updateOne(
-    {
-      _id: id,
-      status: "requested",
-      $or: [
-        { customerId: guard.user.id },
-        { customerEmail: guard.user.email },
-      ],
-    },
-    {
-      $set: {
-        status: "cancelled",
-        updatedAt: new Date(),
-      },
-    }
-  )
+  try {
+    const result = await backendRequest<{ message?: string }>(
+      `/bookings/${encodeURIComponent(id)}/cancel`,
+      {
+        method: "POST",
+        body: {
+          customerId: guard.user.id,
+          customerEmail: guard.user.email,
+        },
+      }
+    )
 
-  if (result.matchedCount === 0) {
+    if (!result.ok) {
+      return {
+        ok: false,
+        error:
+          result.message ||
+          "Only requests that are still waiting for a technician can be cancelled.",
+      }
+    }
+
+    revalidateBookingPaths()
+
+    return { ok: true, message: "Booking cancelled." }
+  } catch (error) {
+    console.error("Unable to cancel booking", error)
+
     return {
       ok: false,
-      error:
-        "Only requests that are still waiting for a technician can be cancelled.",
+      error: "Could not cancel this booking. Please try again.",
     }
   }
-
-  revalidateBookingPaths()
-
-  return { ok: true, message: "Booking cancelled." }
 }
 
 async function moveBookingStatus(
   bookingId: string,
   from: BookingStatus,
   to: BookingStatus,
-  successMessage: string
+  successMessage: string,
+  finalAmount?: number
 ): Promise<ActionResult> {
   const guard = await requireActionUser("technician")
 
@@ -73,39 +82,47 @@ async function moveBookingStatus(
     return { ok: false, error: guard.error }
   }
 
-  const id = toObjectId(bookingId)
+  const id = bookingId?.trim() ?? ""
 
-  if (!id) {
+  if (!isObjectIdString(id)) {
     return { ok: false, error: "That booking could not be found." }
   }
 
-  const result = await bookingsCollection.updateOne(
-    {
-      _id: id,
-      status: from,
-      $or: [
-        { technicianEmail: guard.user.email },
-        { technicianId: guard.user.id },
-      ],
-    },
-    {
-      $set: {
-        status: to,
-        updatedAt: new Date(),
-      },
-    }
-  )
+  try {
+    const result = await backendRequest<{ message?: string }>(
+      `/bookings/${encodeURIComponent(id)}/transition`,
+      {
+        method: "POST",
+        body: {
+          technicianId: guard.user.id,
+          technicianEmail: guard.user.email,
+          expectedStatus: from,
+          nextStatus: to,
+          ...(finalAmount !== undefined ? { finalAmount } : {}),
+        },
+      }
+    )
 
-  if (result.matchedCount === 0) {
+    if (!result.ok) {
+      return {
+        ok: false,
+        error:
+          result.message ||
+          "This booking is no longer in a state that allows that action.",
+      }
+    }
+
+    revalidateBookingPaths()
+
+    return { ok: true, message: successMessage }
+  } catch (error) {
+    console.error("Unable to update booking", error)
+
     return {
       ok: false,
-      error: "This booking is no longer in a state that allows that action.",
+      error: "Could not update this booking. Please try again.",
     }
   }
-
-  revalidateBookingPaths()
-
-  return { ok: true, message: successMessage }
 }
 
 export async function acceptBooking(bookingId: string): Promise<ActionResult> {
@@ -139,12 +156,6 @@ export async function completeBooking(
   bookingId: string,
   finalAmount: number
 ): Promise<ActionResult> {
-  const guard = await requireActionUser("technician")
-
-  if (!guard.ok) {
-    return { ok: false, error: guard.error }
-  }
-
   const amount = Number(finalAmount)
 
   if (!Number.isFinite(amount) || amount <= 0) {
@@ -155,41 +166,11 @@ export async function completeBooking(
     return { ok: false, error: "Final amount looks too large." }
   }
 
-  const id = toObjectId(bookingId)
-
-  if (!id) {
-    return { ok: false, error: "That booking could not be found." }
-  }
-
-  const result = await bookingsCollection.updateOne(
-    {
-      _id: id,
-      status: "in-progress",
-      $or: [
-        { technicianEmail: guard.user.email },
-        { technicianId: guard.user.id },
-      ],
-    },
-    {
-      $set: {
-        status: "completed",
-        finalAmount: Math.round(amount * 100) / 100,
-        updatedAt: new Date(),
-      },
-    }
+  return moveBookingStatus(
+    bookingId,
+    "in-progress",
+    "completed",
+    "Job completed. The customer can now pay the final amount.",
+    Math.round(amount * 100) / 100
   )
-
-  if (result.matchedCount === 0) {
-    return {
-      ok: false,
-      error: "Only jobs that are in progress can be marked as completed.",
-    }
-  }
-
-  revalidateBookingPaths()
-
-  return {
-    ok: true,
-    message: "Job completed. The customer can now pay the final amount.",
-  }
 }

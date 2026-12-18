@@ -1,22 +1,23 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { headers } from "next/headers"
 
-import { bookingsCollection, buildIdFilter } from "@/lib/collections"
-import {
-  customerOwnershipFilter,
-  getCustomerBookingById,
-} from "@/lib/customer-bookings"
+import { backendRequest } from "@/lib/backend"
+import { getAppOrigin } from "@/lib/request-origin"
 import { normalizeRole } from "@/lib/roles"
 import { getServerSession } from "@/lib/session"
-import { getStripe } from "@/lib/stripe"
 
 type ActionResult =
   { success: true; message: string } | { success: false; message: string }
 
 type CheckoutResult =
   { success: true; url: string } | { success: false; message: string }
+
+type CheckoutResponse = {
+  success?: boolean
+  url?: string
+  message?: string
+}
 
 function readText(value: unknown) {
   return typeof value === "string" ? value.trim() : ""
@@ -53,41 +54,11 @@ async function requireCustomer() {
 }
 
 /**
- * Reconstruct the public origin used for Stripe's success/cancel redirects.
- * Prefers the forwarded host headers (correct behind Vercel/proxies), then the
- * configured auth URL, then localhost.
- */
-async function getAppOrigin() {
-  const headerStore = await headers()
-  const host = (headerStore.get("x-forwarded-host") ?? headerStore.get("host"))
-    ?.split(",")[0]
-    ?.trim()
-
-  if (host) {
-    const forwardedProtocol = headerStore.get("x-forwarded-proto")
-    const protocol =
-      forwardedProtocol?.split(",")[0]?.trim() ||
-      (host.startsWith("localhost") || host.startsWith("127.")
-        ? "http"
-        : "https")
-
-    return `${protocol}://${host}`
-  }
-
-  const configuredOrigin =
-    process.env.NEXT_PUBLIC_BETTER_AUTH_URL ?? process.env.BETTER_AUTH_URL
-
-  return (configuredOrigin || "http://localhost:3000").replace(/\/$/, "")
-}
-
-/**
- * Cancel a booking owned by the signed-in customer.
- *
- * The update is one atomic MongoDB write filtered by booking id, customer
- * ownership and `status: "requested"`, so customers cannot cancel someone
- * else's booking or a job that already moved on. A zero match count means the
- * status changed in another tab; every affected dashboard path is revalidated
- * on success.
+ * Cancel a booking owned by the signed-in customer through the Express
+ * backend's atomic `POST /bookings/:id/cancel` endpoint. The backend updates
+ * only when the booking belongs to this customer and is still `requested`, so
+ * customers cannot cancel someone else's booking or a job that already moved
+ * on. Every affected dashboard path is revalidated on success.
  */
 export async function cancelBookingRequest(
   bookingId: string
@@ -105,27 +76,23 @@ export async function cancelBookingRequest(
       return { success: false, message: "That booking could not be found." }
     }
 
-    const result = await bookingsCollection.updateOne(
+    const result = await backendRequest<{ message?: string }>(
+      `/bookings/${encodeURIComponent(id)}/cancel`,
       {
-        $and: [
-          buildIdFilter(id),
-          customerOwnershipFilter(auth.user),
-          { status: "requested" },
-        ],
-      },
-      {
-        $set: {
-          status: "cancelled",
-          updatedAt: new Date(),
+        method: "POST",
+        body: {
+          customerId: readText(auth.user.id),
+          customerEmail: readText(auth.user.email).toLowerCase(),
         },
       }
     )
 
-    if (result.matchedCount === 0) {
+    if (!result.ok) {
       return {
         success: false,
         message:
-          "This request is no longer available to cancel. Refresh the page to see its latest status.",
+          result.message ||
+          "Could not cancel this request. Please try again.",
       }
     }
 
@@ -136,7 +103,10 @@ export async function cancelBookingRequest(
     revalidatePath("/dashboard/admin")
     revalidatePath("/dashboard/admin/bookings")
 
-    return { success: true, message: "Repair request cancelled." }
+    return {
+      success: true,
+      message: readText(result.data?.message) || "Repair request cancelled.",
+    }
   } catch (error) {
     console.error("Unable to cancel booking request", error)
 
@@ -150,11 +120,11 @@ export async function cancelBookingRequest(
 /**
  * Start a Stripe Checkout session for a completed, unpaid booking.
  *
- * The booking is re-read from MongoDB with the customer ownership filter, then
- * its status and payable amount are checked server-side. Only the booking id
- * and customer id go into Stripe metadata; success redirects to the payment
- * verification route, which confirms the session with Stripe before writing the
- * `payments` row and marking the booking paid.
+ * The Express backend's `POST /payments/checkout` endpoint re-reads the booking
+ * with ownership scoped to this customer, checks its status and payable amount,
+ * then creates the Stripe Checkout session. Success redirects to the payment
+ * verification route, which confirms the session with Stripe on the backend
+ * before writing the `payments` row and marking the booking paid.
  */
 export async function createBookingCheckout(
   bookingId: string
@@ -172,92 +142,47 @@ export async function createBookingCheckout(
       return { success: false, message: "That booking could not be found." }
     }
 
-    const booking = await getCustomerBookingById(id, auth.user)
-
-    if (!booking) {
-      return {
-        success: false,
-        message: "That booking could not be found on your account.",
-      }
-    }
-
-    if (booking.status !== "completed") {
-      return {
-        success: false,
-        message: "This booking is not ready for payment yet.",
-      }
-    }
-
-    if (booking.paymentStatus === "paid") {
-      return { success: false, message: "This booking is already paid." }
-    }
-
-    const amount =
-      booking.finalAmount && booking.finalAmount > 0
-        ? booking.finalAmount
-        : booking.basePrice
-    // Stripe expects the smallest currency unit (cents), rounded to avoid
-    // floating-point drift.
-    const amountInCents = Math.round(amount * 100)
-
-    if (!Number.isFinite(amountInCents) || amountInCents < 50) {
-      return {
-        success: false,
-        message: "This booking does not have a payable amount yet.",
-      }
-    }
-
     const origin = await getAppOrigin()
-    const stripe = getStripe()
-    const email = readText(auth.user.email)
-    const session = await stripe.checkout.sessions.create({
-      mode: "payment",
-      ...(email ? { customer_email: email } : {}),
-      client_reference_id: booking.id,
-      metadata: {
-        bookingId: booking.id,
+    const result = await backendRequest<CheckoutResponse>("/payments/checkout", {
+      method: "POST",
+      body: {
+        bookingId: id,
         customerId: readText(auth.user.id),
+        customerEmail: readText(auth.user.email).toLowerCase(),
+        origin,
       },
-      payment_intent_data: {
-        metadata: {
-          bookingId: booking.id,
-        },
-      },
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency: "usd",
-            unit_amount: amountInCents,
-            product_data: {
-              name: booking.serviceTitle,
-              description: `HandiGo! booking ${booking.id}`,
-            },
-          },
-        },
-      ],
-      success_url: `${origin}/api/payments/verify?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${origin}/dashboard/customer/bookings?payment=cancelled`,
     })
 
-    if (!session.url) {
+    if (!result.ok) {
+      if (
+        result.status === 503 ||
+        result.message.includes("Stripe is not configured")
+      ) {
+        return {
+          success: false,
+          message:
+            "Online payments are not configured yet. Please contact HandiGo! support.",
+        }
+      }
+
+      return {
+        success: false,
+        message: result.message || "Could not start the payment. Please try again.",
+      }
+    }
+
+    const url = readText(result.data?.url)
+
+    if (!url) {
       return {
         success: false,
         message: "Stripe did not return a checkout link. Please try again.",
       }
     }
 
-    return { success: true, url: session.url }
+    return { success: true, url }
   } catch (error) {
     console.error("Unable to start Stripe checkout", error)
-
-    if (error instanceof Error && error.message.includes("STRIPE_SECRET_KEY")) {
-      return {
-        success: false,
-        message:
-          "Online payments are not configured yet. Please contact HandiGo! support.",
-      }
-    }
 
     return {
       success: false,

@@ -4,10 +4,9 @@ import { UserRound } from "lucide-react"
 
 import { DashboardPageHeader } from "@/components/dashboard/dashboard-page-header"
 import { ProfileForm } from "@/components/dashboard/profile/profile-form"
-import { buildIdFilter } from "@/lib/collections"
-import { db } from "@/lib/mongodb"
 import { normalizeRole } from "@/lib/roles"
 import { getServerSession } from "@/lib/session"
+import { getUserLookup } from "@/lib/users"
 
 export const metadata: Metadata = {
   title: "Profile & settings",
@@ -22,10 +21,6 @@ function asString(value: unknown, fallback = "") {
 }
 
 function toIsoString(value: unknown) {
-  if (value instanceof Date) {
-    return value.toISOString()
-  }
-
   if (typeof value === "string" && value) {
     const time = Date.parse(value)
 
@@ -43,16 +38,10 @@ export default async function ProfilePage() {
     redirect(`/sign-in?redirect=${encodeURIComponent("/dashboard/profile")}`)
   }
 
-  let raw: Record<string, unknown> | null = null
-
-  try {
-    const document = await db
-      .collection("user")
-      .findOne(buildIdFilter(String(sessionUser.id)))
-    raw = (document as Record<string, unknown> | null) ?? null
-  } catch (error) {
-    console.error("Unable to load the full profile", error)
-  }
+  const raw = await getUserLookup({
+    id: String(sessionUser.id),
+    email: sessionUser.email,
+  })
 
   const name =
     asString(raw?.name) || asString(sessionUser.name) || "HandiGo! member"

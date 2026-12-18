@@ -50,7 +50,7 @@ export function ServiceForm({
   const [basePrice, setBasePrice] = useState(
     service ? String(service.basePrice) : ""
   )
-  const [duration, setDuration] = useState(service?.duration ?? "")
+  const [duration, setDuration] = useState(service?.estimatedDuration ?? "")
   const [serviceMode, setServiceMode] = useState<ServiceMode>(
     service?.serviceMode ?? "home-visit"
   )

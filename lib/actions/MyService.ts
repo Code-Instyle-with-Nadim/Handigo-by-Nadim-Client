@@ -2,14 +2,12 @@
 
 import { revalidatePath } from "next/cache"
 
+import { backendRequest, readBackendList } from "@/lib/backend"
 import type { ServiceRecord } from "@/lib/dashboard-types"
+import { normalizeService } from "@/lib/public-services"
 import { normalizeRole } from "@/lib/roles"
 import { getServerSession } from "@/lib/session"
 import { isServiceCategory, isServiceMode } from "@/lib/service-constants"
-
-const BASE_URL = process.env.MONGODB_BACKEND_URI
-
-const APPROVAL_STATUSES = ["pending", "approved", "rejected"] as const
 
 export type UpdateMyServiceInput = {
   title: string
@@ -40,111 +38,11 @@ function normalizeEmail(value: unknown) {
   return typeof value === "string" ? value.trim().toLowerCase() : ""
 }
 
-function toIsoString(value: unknown) {
-  if (typeof value === "string" && value) {
-    return value
-  }
-
-  if (value instanceof Date) {
-    return value.toISOString()
-  }
-
-  return ""
-}
-
-function normalizeService(raw: unknown): ServiceRecord | null {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return null
-  }
-
-  const record = raw as Record<string, unknown>
-  const id = String(record.id ?? record._id ?? "")
-
-  if (!id) {
-    return null
-  }
-
-  const rawStatus = String(record.approvalStatus ?? "pending").toLowerCase()
-  const approvalStatus = (APPROVAL_STATUSES as readonly string[]).includes(
-    rawStatus
-  )
-    ? (rawStatus as ServiceRecord["approvalStatus"])
-    : "pending"
-
-  const rawMode = String(record.serviceMode ?? "")
-  const serviceMode = isServiceMode(rawMode)
-    ? (rawMode as ServiceRecord["serviceMode"])
-    : "Home Visit"
-
-  return {
-    id,
-    title: String(record.title ?? "Untitled service"),
-    category: String(record.category ?? "General"),
-    description: String(record.description ?? ""),
-    basePrice: Number(record.basePrice ?? 0) || 0,
-    estimatedDuration: String(
-      record.estimatedDuration ?? record.duration ?? ""
-    ),
-    serviceMode,
-    serviceArea: String(record.serviceArea ?? ""),
-    image: String(record.image ?? ""),
-    technicianId: String(record.technicianId ?? ""),
-    technicianName: String(
-      record.technicianName ?? record.TechnicianName ?? ""
-    ),
-    technicianEmail: normalizeEmail(
-      record.technicianEmail ?? record.email ?? record.TechnicianEmail
-    ),
-    approvalStatus,
-    isAvailable: record.isAvailable !== false && record.isAvailable !== "false",
-    createdAt: toIsoString(record.createdAt),
-    updatedAt: toIsoString(record.updatedAt),
-  }
-}
-
 /**
- * Fetch every service from the Express backend (`GET /service`).
- *
- * This is the raw data source behind `FindMyService`. `cache: "no-store"` keeps
- * the technician dashboard fresh after edits. Throws when the backend URL is
- * missing or the request fails, and returns [] when the payload is not an
- * array. Rows are normalized before returning.
- */
-async function requestAllServices() {
-  if (!BASE_URL) {
-    throw new Error("Backend URL is missing")
-  }
-
-  const response = await fetch(`${BASE_URL}/service`, {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    cache: "no-store",
-  })
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch service data")
-  }
-
-  const data: unknown = await response.json()
-
-  if (!Array.isArray(data)) {
-    return []
-  }
-
-  return data
-    .map(normalizeService)
-    .filter((service): service is ServiceRecord => service !== null)
-}
-
-/**
- * Load the services owned by one technician.
- *
- * The backend currently exposes `GET /service` and stores the owner in the
- * `technicianEmail` field. Filtering here keeps this helper working even when
- * the older `/service/:email` route is unavailable or looks at `email` only.
- * Results are sorted newest-first; any fetch failure is logged and returns [].
+ * Load the services owned by one technician through the Express backend's
+ * `GET /service/:email` endpoint (which matches all legacy owner email
+ * fields). Results are normalized, sorted newest-first, and any failure is
+ * logged and returns [].
  */
 export async function FindMyService(email: string): Promise<ServiceRecord[]> {
   try {
@@ -154,9 +52,13 @@ export async function FindMyService(email: string): Promise<ServiceRecord[]> {
       return []
     }
 
-    const services = await requestAllServices()
+    const result = await backendRequest<unknown>(
+      `/service/${encodeURIComponent(normalizedEmail)}`
+    )
 
-    return services
+    return readBackendList<unknown>(result)
+      .map(normalizeService)
+      .filter((service): service is ServiceRecord => service !== null)
       .filter((service) => service.technicianEmail === normalizedEmail)
       .sort((a, b) => {
         const aTime = Date.parse(a.createdAt) || 0
@@ -200,56 +102,12 @@ async function getTechnicianSession() {
   }
 }
 
-/**
- * Ownership check used before update/delete/availability mutations. Re-reads
- * the technician's services from the backend and confirms the target id is in
- * that list, so a guessed id cannot modify another technician's listing.
- */
-async function ownsService(id: string, email: string) {
-  const services = await FindMyService(email)
-
-  return services.some((service) => service.id === id)
-}
-
 function revalidateServicePaths() {
   revalidatePath("/services")
   revalidatePath("/dashboard/technician")
   revalidatePath("/dashboard/technician/my-services")
   revalidatePath("/dashboard/admin")
   revalidatePath("/dashboard/admin/services")
-}
-
-async function readBackendMessage(response: Response, fallback: string) {
-  try {
-    const data: unknown = await response.json()
-
-    if (
-      data &&
-      typeof data === "object" &&
-      "message" in data &&
-      typeof data.message === "string"
-    ) {
-      return data.message
-    }
-  } catch {
-    // The backend did not return JSON; use the fallback message.
-  }
-
-  return fallback
-}
-
-async function readBackendResult(response: Response) {
-  try {
-    const data: unknown = await response.json()
-
-    if (data && typeof data === "object") {
-      return data as Record<string, unknown>
-    }
-  } catch {
-    // Some successful responses do not include a body.
-  }
-
-  return null
 }
 
 function validateInput(input: UpdateMyServiceInput) {
@@ -352,9 +210,10 @@ function isValidServiceId(id: string) {
 }
 
 /**
- * Update a technician-owned service through the backend. Any edit resets its
- * approval status to `pending` so an admin re-reviews the new content before it
- * is public again.
+ * Update a technician-owned service through the backend. Ownership is passed
+ * with the request and enforced atomically inside the backend update. Any edit
+ * resets its approval status to `pending` so an admin re-reviews the new
+ * content before it is public again.
  */
 export async function updateMyService(
   id: string,
@@ -377,43 +236,26 @@ export async function updateMyService(
       return { success: false, message: validated.message }
     }
 
-    if (!(await ownsService(id, session.email))) {
+    const result = await backendRequest<{ message?: string }>(
+      `/service/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        query: {
+          ownerEmail: session.email,
+          ownerId: String(session.user.id),
+        },
+        body: {
+          ...validated.value,
+          approvalStatus: "pending",
+        },
+      }
+    )
+
+    if (!result.ok) {
       return {
         success: false,
-        message: "That service could not be found on your account.",
+        message: result.message || "Unable to update this service.",
       }
-    }
-
-    if (!BASE_URL) {
-      throw new Error("Backend URL is missing")
-    }
-
-    const response = await fetch(`${BASE_URL}/service/${id}`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        ...validated.value,
-        approvalStatus: "pending",
-        updatedAt: new Date().toISOString(),
-      }),
-    })
-
-    if (!response.ok) {
-      return {
-        success: false,
-        message: await readBackendMessage(
-          response,
-          "Unable to update this service."
-        ),
-      }
-    }
-
-    const result = await readBackendResult(response)
-
-    if (result?.matchedCount === 0) {
-      return { success: false, message: "That service could not be found." }
     }
 
     revalidateServicePaths()
@@ -434,8 +276,8 @@ export async function updateMyService(
 }
 
 /**
- * Delete a technician-owned service through the backend after the ownership
- * check, then refresh the public and dashboard service lists.
+ * Delete a technician-owned service through the backend, which verifies
+ * ownership inside the delete, then refreshes the public and dashboard lists.
  */
 export async function deleteMyService(id: string): Promise<ActionResult> {
   try {
@@ -449,38 +291,22 @@ export async function deleteMyService(id: string): Promise<ActionResult> {
       return { success: false, message: "That service could not be found." }
     }
 
-    if (!(await ownsService(id, session.email))) {
+    const result = await backendRequest<{ message?: string }>(
+      `/service/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+        query: {
+          ownerEmail: session.email,
+          ownerId: String(session.user.id),
+        },
+      }
+    )
+
+    if (!result.ok) {
       return {
         success: false,
-        message: "That service could not be found on your account.",
+        message: result.message || "Unable to delete this service.",
       }
-    }
-
-    if (!BASE_URL) {
-      throw new Error("Backend URL is missing")
-    }
-
-    const response = await fetch(`${BASE_URL}/service/${id}`, {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-      },
-    })
-
-    if (!response.ok) {
-      return {
-        success: false,
-        message: await readBackendMessage(
-          response,
-          "Unable to delete this service."
-        ),
-      }
-    }
-
-    const result = await readBackendResult(response)
-
-    if (result?.deletedCount === 0) {
-      return { success: false, message: "That service could not be found." }
     }
 
     revalidateServicePaths()
@@ -500,9 +326,9 @@ export async function deleteMyService(id: string): Promise<ActionResult> {
 }
 
 /**
- * Flip a technician-owned service's public availability through the backend
- * after the ownership check. Hidden services stay in the technician's list but
- * disappear from the public catalog.
+ * Flip a technician-owned service's public availability through the backend,
+ * where ownership is enforced atomically. Hidden services stay in the
+ * technician's list but disappear from the public catalog.
  */
 export async function toggleMyServiceAvailability(
   id: string,
@@ -526,42 +352,23 @@ export async function toggleMyServiceAvailability(
       }
     }
 
-    if (!(await ownsService(id, session.email))) {
+    const result = await backendRequest<{ message?: string }>(
+      `/service/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        query: {
+          ownerEmail: session.email,
+          ownerId: String(session.user.id),
+        },
+        body: { isAvailable },
+      }
+    )
+
+    if (!result.ok) {
       return {
         success: false,
-        message: "That service could not be found on your account.",
+        message: result.message || "Unable to change availability.",
       }
-    }
-
-    if (!BASE_URL) {
-      throw new Error("Backend URL is missing")
-    }
-
-    const response = await fetch(`${BASE_URL}/service/${id}`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        isAvailable,
-        updatedAt: new Date().toISOString(),
-      }),
-    })
-
-    if (!response.ok) {
-      return {
-        success: false,
-        message: await readBackendMessage(
-          response,
-          "Unable to change availability."
-        ),
-      }
-    }
-
-    const result = await readBackendResult(response)
-
-    if (result?.matchedCount === 0) {
-      return { success: false, message: "That service could not be found." }
     }
 
     revalidateServicePaths()

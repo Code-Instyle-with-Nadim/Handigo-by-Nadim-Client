@@ -2,21 +2,20 @@
 
 import { revalidatePath } from "next/cache"
 
-import {
-  bookingsCollection,
-  buildIdFilter,
-  isObjectIdString,
-} from "@/lib/collections"
+import { backendRequest } from "@/lib/backend"
 import type { BookingStatus } from "@/lib/dashboard-types"
 import { normalizeRole } from "@/lib/roles"
 import { getServerSession } from "@/lib/session"
-import { technicianOwnershipFilter } from "@/lib/technician-bookings"
 
 type ActionResult =
   { success: true; message: string } | { success: false; message: string }
 
 function readText(value: unknown) {
   return typeof value === "string" ? value.trim() : ""
+}
+
+function isObjectIdString(value: string) {
+  return /^[a-f\d]{24}$/i.test(value)
 }
 
 function parseFinalAmount(value: unknown) {
@@ -61,10 +60,10 @@ function revalidateBookingPaths() {
 }
 
 /**
- * Shared status transition for technician actions. The MongoDB update is
- * filtered by booking id, technician ownership and the expected current status,
- * so double clicks or stale pages cannot skip a step or touch someone else's
- * job. A zero match count is reported as "already updated".
+ * Shared status transition for technician actions. The Express backend's
+ * `POST /bookings/:id/transition` endpoint atomically filters by booking id,
+ * technician ownership and the expected current status, so double clicks or
+ * stale pages cannot skip a step or touch someone else's job.
  */
 async function transitionBooking({
   bookingId,
@@ -92,32 +91,25 @@ async function transitionBooking({
       return { success: false, message: "That booking could not be found." }
     }
 
-    const update: Record<string, unknown> = {
-      status: nextStatus,
-      updatedAt: new Date(),
-    }
-
-    if (finalAmount !== undefined) {
-      update.finalAmount = finalAmount
-      update.paymentStatus = "unpaid"
-    }
-
-    const result = await bookingsCollection.updateOne(
+    const result = await backendRequest<{ message?: string }>(
+      `/bookings/${encodeURIComponent(id)}/transition`,
       {
-        $and: [
-          buildIdFilter(id),
-          technicianOwnershipFilter(auth.user),
-          { status: expectedStatus },
-        ],
-      },
-      { $set: update }
+        method: "POST",
+        body: {
+          technicianId: readText(auth.user.id),
+          technicianEmail: readText(auth.user.email).toLowerCase(),
+          expectedStatus,
+          nextStatus,
+          ...(finalAmount !== undefined ? { finalAmount } : {}),
+        },
+      }
     )
 
-    if (result.matchedCount === 0) {
+    if (!result.ok) {
       return {
         success: false,
         message:
-          "This request has already been updated. Refresh the page to see its latest status.",
+          result.message || "Could not update this request. Please try again.",
       }
     }
 

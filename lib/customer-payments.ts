@@ -1,6 +1,6 @@
-import { ObjectId, type Document, type Filter } from "mongodb"
+import { ObjectId } from "mongodb"
 
-import { isObjectIdString, paymentsCollection } from "@/lib/collections"
+import { backendRequest, readBackendList } from "@/lib/backend"
 import type { BookingSessionUser } from "@/lib/customer-bookings"
 import type { PaymentRecord } from "@/lib/dashboard-types"
 
@@ -40,53 +40,12 @@ function toIsoString(value: unknown) {
   return ""
 }
 
-function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-}
-
 /**
- * Payments are written with the booking's customer id and email. Match both
- * shapes the backend may produce so a customer only ever sees their own
- * receipts, even though the payments collection is shared.
- */
-export function paymentOwnershipFilter(
-  user: BookingSessionUser
-): Filter<Document> {
-  const customerId = user.id?.trim() ?? ""
-  const email = user.email?.trim().toLowerCase() ?? ""
-  const clauses: Filter<Document>[] = []
-
-  if (customerId) {
-    // Payments may store the owner as a hex string or a real ObjectId.
-    clauses.push({ customerId })
-
-    if (isObjectIdString(customerId)) {
-      clauses.push({ customerId: new ObjectId(customerId) })
-    }
-  }
-
-  if (email) {
-    // Stripe receipts written without a customer id can still be matched here.
-    clauses.push({
-      customerEmail: {
-        $regex: `^${escapeRegExp(email)}$`,
-        $options: "i",
-      },
-    })
-  }
-
-  // No identity means match nothing, so a missing session cannot leak rows.
-  return (
-    clauses.length > 0 ? { $or: clauses } : { _id: { $in: [] } }
-  ) as Filter<Document>
-}
-
-/**
- * Convert a raw payment document into the dashboard's `PaymentRecord`.
- * Payments are written by the Stripe verification route (and older code paths),
- * so field names and date types vary; this normalizes the transaction id, picks
- * the first available payment date, and returns null when there is no usable
- * id.
+ * Convert a raw payment document from the Express backend into the dashboard's
+ * `PaymentRecord`. Payments are written by the backend's Stripe verification
+ * endpoint (and older code paths), so field names and date types vary; this
+ * normalizes the transaction id, picks the first available payment date, and
+ * returns null when there is no usable id.
  */
 export function normalizePayment(raw: unknown): PaymentRecord | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -130,21 +89,23 @@ export function normalizePayment(raw: unknown): PaymentRecord | null {
 }
 
 /**
- * Load the signed-in customer's payment history from the `payments`
- * collection. The ownership filter matches both customer id and email because a
- * receipt can be created from either. Rows are normalized, sorted by payment
- * date (newest first), and any failure returns an empty list so the payments
- * page still renders.
+ * Load the signed-in customer's payment history through the Express backend's
+ * scoped `GET /payments` endpoint. Rows are normalized, sorted by payment date
+ * (newest first), and any failure returns an empty list so the payments page
+ * still renders.
  */
 export async function getCustomerPayments(
   user: BookingSessionUser
 ): Promise<PaymentRecord[]> {
   try {
-    const raw = await paymentsCollection
-      .find(paymentOwnershipFilter(user))
-      .toArray()
+    const result = await backendRequest<unknown>("/payments", {
+      query: {
+        customerId: user.id,
+        customerEmail: user.email,
+      },
+    })
 
-    return raw
+    return readBackendList<unknown>(result)
       .map(normalizePayment)
       .filter((payment): payment is PaymentRecord => payment !== null)
       .sort(

@@ -1,14 +1,9 @@
 import { ObjectId, type Document, type Filter } from "mongodb"
 
-import { db } from "@/lib/mongodb"
-
 /**
- * Handles for the two collections shared with the Express backend. Reading
- * through these avoids the backend's unscoped list endpoints and lets each
- * caller add its own ownership filter.
+ * Pure ObjectId helpers kept for legacy callers. All database access now goes
+ * through the Express backend (`lib/backend.ts`).
  */
-export const bookingsCollection = db.collection("bookings")
-export const paymentsCollection = db.collection("payments")
 
 export function isObjectIdString(value: string) {
   return /^[a-f\d]{24}$/i.test(value)

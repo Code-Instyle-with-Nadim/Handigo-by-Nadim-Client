@@ -8,7 +8,15 @@ export const SERVICE_CATEGORIES = [
   "Electrical",
 ] as const
 
-export const SERVICE_MODES = ["Home Visit", "Shop Drop-off"] as const
+/** Canonical kebab-case service modes used across forms, URLs and records. */
+export const SERVICE_MODES = ["home-visit", "shop-drop-off"] as const
+
+export const SERVICE_SORT_OPTIONS = [
+  { value: "newest", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
+  { value: "price-low", label: "Price: low to high" },
+  { value: "price-high", label: "Price: high to low" },
+] as const
 
 export function isServiceCategory(value: string) {
   return (SERVICE_CATEGORIES as readonly string[]).includes(value)

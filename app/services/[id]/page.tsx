@@ -24,6 +24,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { SERVICE_MODE_META } from "@/lib/dashboard-constants"
 import { formatPrice } from "@/lib/format"
 import {
   getPublicServiceById,
@@ -158,12 +159,12 @@ export default async function ServiceDetailsPage({
                 variant="outline"
                 className="h-6 gap-1.5 rounded-full border-white/20 bg-brand-deep/65 px-2.5 text-[9.5px] font-bold tracking-[0.08em] text-white uppercase backdrop-blur"
               >
-                {service.serviceMode === "Home Visit" ? (
+                {service.serviceMode === "home-visit" ? (
                   <House className="size-3" />
                 ) : (
                   <Store className="size-3" />
                 )}
-                {service.serviceMode}
+                {SERVICE_MODE_META[service.serviceMode] ?? service.serviceMode}
               </Badge>
             </div>
 
@@ -213,14 +214,14 @@ export default async function ServiceDetailsPage({
             />
             <DetailStat
               icon={
-                service.serviceMode === "Home Visit" ? (
+                service.serviceMode === "home-visit" ? (
                   <House className="size-4" />
                 ) : (
                   <Store className="size-4" />
                 )
               }
               label="Service mode"
-              value={service.serviceMode}
+              value={SERVICE_MODE_META[service.serviceMode] ?? service.serviceMode}
             />
             <DetailStat
               icon={<MapPin className="size-4" />}
@@ -305,7 +306,7 @@ export default async function ServiceDetailsPage({
                   </span>
                 </li>
                 <li className="flex items-center gap-2 text-muted-foreground">
-                  {service.serviceMode === "Home Visit" ? (
+                  {service.serviceMode === "home-visit" ? (
                     <House className="size-3.5 shrink-0 text-primary" />
                   ) : (
                     <Store className="size-3.5 shrink-0 text-primary" />
@@ -313,7 +314,7 @@ export default async function ServiceDetailsPage({
                   <span>
                     Service mode:{" "}
                     <span className="font-semibold text-foreground">
-                      {service.serviceMode}
+                      {SERVICE_MODE_META[service.serviceMode] ?? service.serviceMode}
                     </span>
                   </span>
                 </li>

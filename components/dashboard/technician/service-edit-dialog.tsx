@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { updateMyService } from "@/lib/actions/MyService"
+import { SERVICE_MODE_META } from "@/lib/dashboard-constants"
 import type { ServiceRecord } from "@/lib/dashboard-types"
 import {
   SERVICE_CATEGORIES,
@@ -395,7 +396,7 @@ function ServiceEditForm({
             <SelectContent>
               {SERVICE_MODES.map((mode) => (
                 <SelectItem key={mode} value={mode}>
-                  {mode}
+                  {SERVICE_MODE_META[mode]}
                 </SelectItem>
               ))}
             </SelectContent>

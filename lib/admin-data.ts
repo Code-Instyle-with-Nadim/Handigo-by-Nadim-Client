@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb"
 
-import { bookingsCollection, paymentsCollection } from "@/lib/collections"
+import { backendRequest, readBackendList } from "@/lib/backend"
 import { normalizeBooking } from "@/lib/customer-bookings"
 import { normalizePayment } from "@/lib/customer-payments"
 import type {
@@ -11,7 +11,6 @@ import type {
   ServiceRecord,
   TransactionSummary,
 } from "@/lib/dashboard-types"
-import { db } from "@/lib/mongodb"
 import { normalizeService } from "@/lib/public-services"
 import { normalizeRole } from "@/lib/roles"
 
@@ -71,7 +70,9 @@ function getJoinedAt(record: Record<string, unknown>) {
   return toIsoString(record.updatedAt)
 }
 
-function normalizeDashboardUser(raw: unknown): DashboardUserRecord | null {
+export function normalizeDashboardUser(
+  raw: unknown
+): DashboardUserRecord | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return null
   }
@@ -104,34 +105,16 @@ function newestFirst(a: string, b: string) {
 }
 
 /**
- * Load every Better Auth user for the admin users page. Reads the `user`
- * collection directly with a projection that leaves out credential/session
- * fields, normalizes each row, and sorts by join date (newest first). A failed
- * read returns an empty list so the dashboard can still render.
+ * Load every Better Auth user for the admin users page through the Express
+ * backend's safe-projection `GET /users` endpoint, normalize each row, and
+ * sort by join date (newest first). A failed read returns an empty list so the
+ * dashboard can still render.
  */
 export async function getAllUsers(): Promise<DashboardUserRecord[]> {
   try {
-    const raw = await db
-      .collection("user")
-      .find(
-        {},
-        {
-          projection: {
-            name: 1,
-            email: 1,
-            image: 1,
-            role: 1,
-            phone: 1,
-            area: 1,
-            bio: 1,
-            createdAt: 1,
-            updatedAt: 1,
-          },
-        }
-      )
-      .toArray()
+    const result = await backendRequest<unknown>("/users")
 
-    return raw
+    return readBackendList<unknown>(result)
       .map(normalizeDashboardUser)
       .filter((user): user is DashboardUserRecord => user !== null)
       .sort((a, b) => newestFirst(a.joinedAt, b.joinedAt))
@@ -143,15 +126,16 @@ export async function getAllUsers(): Promise<DashboardUserRecord[]> {
 }
 
 /**
- * Load every service for the admin review queue, regardless of approval state.
- * Pending services sort first so they surface at the top, then newest-first
- * within each status. Returns an empty list when the read fails.
+ * Load every service for the admin review queue through the Express backend
+ * (`GET /service`), regardless of approval state. Pending services sort first
+ * so they surface at the top, then newest-first within each status. Returns an
+ * empty list when the read fails.
  */
 export async function getAllServices(): Promise<ServiceRecord[]> {
   try {
-    const raw = await db.collection("services").find({}).toArray()
+    const result = await backendRequest<unknown>("/service")
 
-    return raw
+    return readBackendList<unknown>(result)
       .map(normalizeService)
       .filter((service): service is ServiceRecord => service !== null)
       .sort((a, b) => {
@@ -173,16 +157,15 @@ export async function getAllServices(): Promise<ServiceRecord[]> {
 }
 
 /**
- * Load every booking for the admin bookings view. Admin pages are the only
- * place that intentionally reads the whole collection without an ownership
- * filter; rows are normalized and sorted newest-first, and a failed read is
- * treated as an empty list.
+ * Load every booking for the admin bookings view through the Express backend
+ * (`GET /bookings`). Rows are normalized and sorted newest-first, and a failed
+ * read is treated as an empty list.
  */
 export async function getAllBookings(): Promise<BookingRecord[]> {
   try {
-    const raw = await bookingsCollection.find({}).toArray()
+    const result = await backendRequest<unknown>("/bookings")
 
-    return raw
+    return readBackendList<unknown>(result)
       .map(normalizeBooking)
       .filter((booking): booking is BookingRecord => booking !== null)
       .sort((a, b) => newestFirst(a.createdAt, b.createdAt))
@@ -194,15 +177,16 @@ export async function getAllBookings(): Promise<BookingRecord[]> {
 }
 
 /**
- * Load every payment row for the admin transactions view and compute total
- * revenue. Rows are normalized first so amounts are consistent, then summed and
- * rounded to cents. A failed read returns an empty list with zero revenue.
+ * Load every payment row for the admin transactions view through the Express
+ * backend (`GET /payments`) and compute total revenue. Rows are normalized
+ * first so amounts are consistent, then summed and rounded to cents. A failed
+ * read returns an empty list with zero revenue.
  */
 export async function getAllPayments(): Promise<TransactionSummary> {
   try {
-    const raw = await paymentsCollection.find({}).toArray()
+    const result = await backendRequest<unknown>("/payments")
 
-    const payments = raw
+    const payments = readBackendList<unknown>(result)
       .map(normalizePayment)
       .filter((payment): payment is PaymentRecord => payment !== null)
       .sort((a, b) => newestFirst(a.paidAt, b.paidAt))
