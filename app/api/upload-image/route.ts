@@ -1,7 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { getServerSession } from "@/lib/session";
+
 export async function POST(request: NextRequest) {
   try {
+    // ImgBB uploads are billed/server-side secrets, so only signed-in members
+    // may use this route. The session cookie is sent automatically by the
+    // browser when ImageUpload posts to this same-origin endpoint.
+    const session = await getServerSession();
+
+    if (!session?.user) {
+      return NextResponse.json(
+        { success: false, message: "Please sign in to upload images." },
+        { status: 401 }
+      );
+    }
+
     const formData = await request.formData();
 
     const image = formData.get("image");
