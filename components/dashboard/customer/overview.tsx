@@ -17,7 +17,16 @@ import {
 } from "lucide-react"
 
 import { BookingStatusBadge } from "@/components/dashboard/customer/booking-status-badge"
+import {
+  BOOKING_STATUS_COLORS,
+  BOOKING_STATUS_LABELS,
+  BOOKING_STATUS_ORDER,
+  ChartCard,
+  ColumnChart,
+  DonutChart,
+} from "@/components/dashboard/overview-charts"
 import { buttonVariants } from "@/components/ui/button"
+import { buildMonthlyCountSeries } from "@/lib/chart-utils"
 import type { BookingRecord, BookingStatus } from "@/lib/dashboard-types"
 import { formatPrice } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -257,6 +266,22 @@ export function CustomerOverview({ bookings }: { bookings: BookingRecord[] }) {
       booking.status === "completed" && booking.paymentStatus === "unpaid"
   ).length
   const recentBookings = bookings.slice(0, 4)
+  const statusChartData = BOOKING_STATUS_ORDER.map((status) => ({
+    key: status,
+    label: BOOKING_STATUS_LABELS[status],
+    value: bookings.filter((booking) => booking.status === status).length,
+    color: BOOKING_STATUS_COLORS[status],
+  }))
+  const monthlyBookingData = buildMonthlyCountSeries(
+    bookings,
+    (booking) => booking.createdAt,
+    6
+  ).map((point) => ({
+    key: point.key,
+    label: point.label,
+    value: point.count,
+    hint: point.fullLabel,
+  }))
 
   return (
     <div className="space-y-5">
@@ -282,6 +307,40 @@ export function CustomerOverview({ bookings }: { bookings: BookingRecord[] }) {
           icon={CheckCircle2}
           tone="emerald"
         />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ChartCard
+          eyebrow="Activity"
+          title="Requests per month"
+          description="Bookings you created over the last 6 months"
+        >
+          <ColumnChart
+            data={monthlyBookingData}
+            ariaLabel="Your booking requests per month for the last six months"
+            color="var(--chart-1)"
+            formatValue={(value) =>
+              `${value} request${value === 1 ? "" : "s"}`
+            }
+            emptyMessage="You have not created any requests in the last 6 months."
+          />
+        </ChartCard>
+
+        <ChartCard
+          eyebrow="Status mix"
+          title="Requests by status"
+          description="Where every repair request currently stands"
+        >
+          <DonutChart
+            data={statusChartData}
+            ariaLabel="Your repair requests grouped by booking status"
+            centerLabel="Requests"
+            formatValue={(value) =>
+              `${value} request${value === 1 ? "" : "s"}`
+            }
+            emptyMessage="Send your first repair request to see this chart."
+          />
+        </ChartCard>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">

@@ -21,6 +21,16 @@ import {
 import { toast } from "sonner"
 
 import { BookingStatusBadge } from "@/components/dashboard/customer/booking-status-badge"
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
@@ -298,11 +308,16 @@ export function TechnicianRequestsTable({
   const [patches, setPatches] = useState<Record<string, BookingPatch>>({})
   const [filter, setFilter] = useState<RequestFilter>("all")
   const [pending, setPending] = useState<PendingAction | null>(null)
+  const [rejectTarget, setRejectTarget] = useState<BookingRecord | null>(null)
   const [completeTarget, setCompleteTarget] = useState<BookingRecord | null>(
     null
   )
   const [finalAmount, setFinalAmount] = useState("")
   const [completing, setCompleting] = useState(false)
+  const rejecting =
+    pending?.action === "reject" &&
+    rejectTarget !== null &&
+    pending.id === rejectTarget.id
 
   const items = useMemo(
     () =>
@@ -358,7 +373,8 @@ export function TechnicianRequestsTable({
 
   function handleStatusAction(
     booking: BookingRecord,
-    action: "accept" | "reject" | "start"
+    action: "accept" | "reject" | "start",
+    options?: { onSuccess?: () => void }
   ) {
     if (pending) {
       return
@@ -388,6 +404,7 @@ export function TechnicianRequestsTable({
               ? "rejected"
               : "in-progress"
         )
+        options?.onSuccess?.()
         toast.success(result.message)
         router.refresh()
       } catch {
@@ -395,6 +412,16 @@ export function TechnicianRequestsTable({
       } finally {
         setPending(null)
       }
+    })
+  }
+
+  function handleRejectConfirm() {
+    if (!rejectTarget || pending) {
+      return
+    }
+
+    handleStatusAction(rejectTarget, "reject", {
+      onSuccess: () => setRejectTarget(null),
     })
   }
 
@@ -642,9 +669,7 @@ export function TechnicianRequestsTable({
                           onAccept={(item) =>
                             handleStatusAction(item, "accept")
                           }
-                          onReject={(item) =>
-                            handleStatusAction(item, "reject")
-                          }
+                          onReject={setRejectTarget}
                           onStart={(item) => handleStatusAction(item, "start")}
                           onComplete={openCompleteDialog}
                         />
@@ -719,7 +744,7 @@ export function TechnicianRequestsTable({
                         booking={booking}
                         pending={pending}
                         onAccept={(item) => handleStatusAction(item, "accept")}
-                        onReject={(item) => handleStatusAction(item, "reject")}
+                        onReject={setRejectTarget}
                         onStart={(item) => handleStatusAction(item, "start")}
                         onComplete={openCompleteDialog}
                       />
@@ -808,6 +833,59 @@ export function TechnicianRequestsTable({
           </form>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog
+        open={Boolean(rejectTarget)}
+        onOpenChange={(open) => {
+          if (!open && !pending) {
+            setRejectTarget(null)
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive">
+              <XCircle />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Reject this booking request?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {rejectTarget ? (
+                <>
+                  You are about to reject the request from{" "}
+                  <span className="font-semibold text-foreground">
+                    {rejectTarget.customerName}
+                  </span>{" "}
+                  for{" "}
+                  <span className="font-semibold text-foreground">
+                    {rejectTarget.serviceTitle}
+                  </span>
+                  . The customer will see it as rejected and cannot reopen the
+                  same request.
+                </>
+              ) : null}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={rejecting}>
+              Keep request
+            </AlertDialogCancel>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleRejectConfirm}
+              disabled={rejecting}
+              className="bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/30"
+            >
+              {rejecting ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <XCircle className="size-4" />
+              )}
+              {rejecting ? "Rejecting…" : "Reject request"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }

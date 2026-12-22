@@ -2,8 +2,6 @@
 
 import { useState } from "react"
 import Link from "next/link"
-
-import ImageUpload from "@/components/shared/ImageUpload";
 import { useRouter } from "next/navigation"
 import {
   ArrowRight,
@@ -16,9 +14,9 @@ import {
   Wrench,
 } from "lucide-react"
 import { toast } from "sonner"
-import {Icon} from "@iconify/react";
 
 import { AuthInput, PasswordToggle } from "@/components/auth/auth-field"
+import { GoogleIcon } from "@/components/auth/google-icon"
 import { authClient } from "@/lib/auth-client"
 import { getSafeRedirectPath } from "@/lib/redirects"
 import { getRoleMeta, normalizeRole } from "@/lib/roles"
@@ -83,7 +81,6 @@ export default function SignUpForm({
 
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
- const [imageUrl, setImageUrl] = useState("");
   const [password, setPassword] = useState("")
   const [role, setRole] = useState<Role>("customer")
   const [showPassword, setShowPassword] = useState(false)
@@ -162,8 +159,6 @@ export default function SignUpForm({
     try {
       const { data, error } = await authClient.signUp.email({
         name: name.trim(),
-        image: imageUrl,
-        
         email: email.trim(),
         password,
         role,
@@ -183,8 +178,7 @@ export default function SignUpForm({
       }
 
       const savedRole = normalizeRole(data?.user?.role)
-      const destination =
-        safeRedirect ?? getRoleMeta(savedRole).dashboardHref
+      const destination = safeRedirect ?? getRoleMeta(savedRole).dashboardHref
 
       toast.success("Account created successfully! Welcome to HandiGo!")
       router.push(destination)
@@ -200,17 +194,40 @@ export default function SignUpForm({
     }
   }
 
+  async function handleGoogleSignIn() {
+    if (loading) {
+      return
+    }
+
+    setFormError(null)
+    setLoading(true)
+
+    try {
+      const { error } = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: safeRedirect ?? "/dashboard",
+      })
+
+      if (error) {
+        const message =
+          error.message || "Unable to start Google sign-up. Please try again."
+
+        setFormError(message)
+        toast.error(message)
+        setLoading(false)
+      }
+    } catch {
+      const message = "Unable to start Google sign-up. Please try again."
+
+      setFormError(message)
+      toast.error(message)
+      setLoading(false)
+    }
+  }
+
   const signInHref = safeRedirect
     ? `/sign-in?redirect=${encodeURIComponent(safeRedirect)}`
     : "/sign-in"
-
-
-    const GoogleSignIn = async () => {
-  const data = await authClient.signIn.social({
-    provider: "google",
-  });
-};
- 
 
   return (
     <div className="mt-7">
@@ -263,15 +280,6 @@ export default function SignUpForm({
           }}
           onBlur={() => validateField("name")}
         />
-          <ImageUpload onUpload={setImageUrl} />
-
-      {/* Your other signup fields */}
-
-      <button
-        onClick={() => console.log(imageUrl)}
-      >
-        Check Image URL
-      </button>
 
         <AuthInput
           id="signup-email"
@@ -420,12 +428,24 @@ export default function SignUpForm({
             </>
           )}
         </button>
-          <button
-          onClick={GoogleSignIn}
-          className="group inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#2f6df6_0%,#1e56e0_56%,#173fb8_100%)] text-[13px] font-semibold text-white shadow-[0_14px_28px_-14px_rgba(37,99,235,0.9)] transition-all outline-none hover:brightness-110 focus-visible:ring-3 focus-visible:ring-primary/35 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-70">
-        <Icon icon="devicon:google" />
-        Sign in with Google
-      </button>
+
+        <div className="flex items-center gap-3" aria-hidden="true">
+          <span className="h-px flex-1 bg-border" />
+          <span className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground/70 uppercase">
+            or continue with
+          </span>
+          <span className="h-px flex-1 bg-border" />
+        </div>
+
+        <button
+          type="button"
+          onClick={handleGoogleSignIn}
+          disabled={loading}
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-card text-[13px] font-semibold text-foreground shadow-[0_10px_24px_-18px_rgba(7,26,51,0.6)] transition-all outline-none hover:border-primary/25 hover:bg-brand-soft focus-visible:ring-3 focus-visible:ring-primary/25 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-70"
+        >
+          <GoogleIcon className="size-4" />
+          Sign up with Google
+        </button>
 
         <p className="pt-1 text-center text-[11.5px] text-muted-foreground">
           Already have an account?{" "}

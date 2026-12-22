@@ -1,11 +1,17 @@
 import { ObjectId } from "mongodb"
 
 import { backendRequest, readBackendList } from "@/lib/backend"
+import {
+  buildMonthlyAmountSeries,
+  buildMonthlyCountSeries,
+} from "@/lib/chart-utils"
 import { normalizeBooking } from "@/lib/customer-bookings"
 import { normalizePayment } from "@/lib/customer-payments"
 import type {
   AdminOverview,
+  ApprovalStatus,
   BookingRecord,
+  BookingStatus,
   DashboardUserRecord,
   PaymentRecord,
   ServiceRecord,
@@ -209,14 +215,56 @@ export async function getAllPayments(): Promise<TransactionSummary> {
 }
 
 /**
- * Build the admin overview counters. Reuses the user and service fetches above
- * in parallel, then counts users, technicians and pending services; only the
- * five newest pending services are kept for the preview list.
+ * Build the admin overview counters and chart series. Reuses the user,
+ * service, booking and payment fetches above in parallel, then groups
+ * bookings and services by status and builds six-month revenue/booking
+ * series. Only the five newest pending services are kept for the preview
+ * list.
  */
 export async function getAdminOverview(): Promise<AdminOverview> {
-  const [users, services] = await Promise.all([getAllUsers(), getAllServices()])
+  const [users, services, bookings, payments] = await Promise.all([
+    getAllUsers(),
+    getAllServices(),
+    getAllBookings(),
+    getAllPayments(),
+  ])
   const pendingServices = services.filter(
     (service) => service.approvalStatus === "pending"
+  )
+
+  const bookingsByStatus: Record<BookingStatus, number> = {
+    requested: 0,
+    accepted: 0,
+    "in-progress": 0,
+    completed: 0,
+    rejected: 0,
+    cancelled: 0,
+  }
+
+  for (const booking of bookings) {
+    bookingsByStatus[booking.status] += 1
+  }
+
+  const servicesByStatus: Record<ApprovalStatus, number> = {
+    pending: 0,
+    approved: 0,
+    rejected: 0,
+  }
+
+  for (const service of services) {
+    servicesByStatus[service.approvalStatus] += 1
+  }
+
+  const monthlyRevenue = buildMonthlyAmountSeries(
+    payments.payments,
+    (payment) => payment.paidAt || payment.createdAt,
+    (payment) => payment.amount,
+    6
+  )
+  const monthlyBookings = buildMonthlyCountSeries(
+    bookings,
+    (booking) => booking.createdAt,
+    6
   )
 
   return {
@@ -224,5 +272,11 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     totalTechnicians: users.filter((user) => user.role === "technician").length,
     pendingServices: pendingServices.length,
     pendingServiceList: pendingServices.slice(0, 5),
+    totalBookings: bookings.length,
+    totalRevenue: payments.totalRevenue,
+    bookingsByStatus,
+    servicesByStatus,
+    monthlyRevenue,
+    monthlyBookings,
   }
 }

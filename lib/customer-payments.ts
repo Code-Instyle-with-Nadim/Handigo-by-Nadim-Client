@@ -1,6 +1,10 @@
 import { ObjectId } from "mongodb"
 
-import { backendRequest, readBackendList } from "@/lib/backend"
+import {
+  backendRequest,
+  readBackendList,
+  unwrapBackendData,
+} from "@/lib/backend"
 import type { BookingSessionUser } from "@/lib/customer-bookings"
 import type { PaymentRecord } from "@/lib/dashboard-types"
 
@@ -85,6 +89,39 @@ export function normalizePayment(raw: unknown): PaymentRecord | null {
       asString(record.stripeSessionId),
     paidAt,
     createdAt: toIsoString(record.createdAt) || paidAt,
+  }
+}
+
+/**
+ * Load the receipt tied to a Stripe Checkout Session through the scoped
+ * `GET /payments/session/:sessionId` endpoint. The payment is only stored by
+ * the Stripe webhook, so this returns null while confirmation is still in
+ * flight (or when the session belongs to another account).
+ */
+export async function getPaymentByCheckoutSession(
+  sessionId: string
+): Promise<PaymentRecord | null> {
+  const id = sessionId.trim()
+
+  if (!id) {
+    return null
+  }
+
+  try {
+    const result = await backendRequest<unknown>(
+      `/payments/session/${encodeURIComponent(id)}`,
+      { auth: true }
+    )
+
+    if (!result.ok) {
+      return null
+    }
+
+    return normalizePayment(unwrapBackendData<unknown>(result.data))
+  } catch (error) {
+    console.error("Unable to load payment for checkout session", error)
+
+    return null
   }
 }
 

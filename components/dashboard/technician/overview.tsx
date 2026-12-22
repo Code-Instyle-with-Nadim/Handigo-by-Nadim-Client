@@ -12,7 +12,16 @@ import {
 } from "lucide-react"
 
 import { BookingStatusBadge } from "@/components/dashboard/customer/booking-status-badge"
+import {
+  APPROVAL_STATUS_COLORS,
+  APPROVAL_STATUS_LABELS,
+  APPROVAL_STATUS_ORDER,
+  ChartCard,
+  ColumnChart,
+  DonutChart,
+} from "@/components/dashboard/overview-charts"
 import { buttonVariants } from "@/components/ui/button"
+import { buildMonthlyCountSeries } from "@/lib/chart-utils"
 import type { BookingRecord, ServiceRecord } from "@/lib/dashboard-types"
 import { cn } from "@/lib/utils"
 
@@ -128,6 +137,23 @@ export function TechnicianOverview({
     (booking) => booking.status === "requested"
   ).length
   const recentRequests = bookings.slice(0, 4)
+  const approvalChartData = APPROVAL_STATUS_ORDER.map((status) => ({
+    key: status,
+    label: APPROVAL_STATUS_LABELS[status],
+    value: services.filter((service) => service.approvalStatus === status)
+      .length,
+    color: APPROVAL_STATUS_COLORS[status],
+  }))
+  const monthlyRequestData = buildMonthlyCountSeries(
+    bookings,
+    (booking) => booking.createdAt,
+    6
+  ).map((point) => ({
+    key: point.key,
+    label: point.label,
+    value: point.count,
+    hint: point.fullLabel,
+  }))
 
   return (
     <div className="space-y-5">
@@ -153,6 +179,40 @@ export function TechnicianOverview({
           icon={Clock3}
           tone="amber"
         />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ChartCard
+          eyebrow="Activity"
+          title="Requests per month"
+          description="New booking requests received over the last 6 months"
+        >
+          <ColumnChart
+            data={monthlyRequestData}
+            ariaLabel="Booking requests received per month for the last six months"
+            color="var(--chart-2)"
+            formatValue={(value) =>
+              `${value} request${value === 1 ? "" : "s"}`
+            }
+            emptyMessage="No booking requests in the last 6 months yet."
+          />
+        </ChartCard>
+
+        <ChartCard
+          eyebrow="Catalogue"
+          title="Service approvals"
+          description="Your listings grouped by approval status"
+        >
+          <DonutChart
+            data={approvalChartData}
+            ariaLabel="Your services grouped by approval status"
+            centerLabel="Services"
+            formatValue={(value) =>
+              `${value} service${value === 1 ? "" : "s"}`
+            }
+            emptyMessage="Add your first service to see this chart."
+          />
+        </ChartCard>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">

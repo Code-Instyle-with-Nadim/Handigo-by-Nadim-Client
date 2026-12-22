@@ -1,3 +1,4 @@
+import type { MonthlyPoint } from "@/lib/chart-utils"
 import type { UserRole } from "@/lib/roles"
 
 export type BookingStatus =
@@ -104,6 +105,12 @@ export type AdminOverview = {
   totalTechnicians: number
   pendingServices: number
   pendingServiceList: ServiceRecord[]
+  totalBookings: number
+  totalRevenue: number
+  bookingsByStatus: Record<BookingStatus, number>
+  servicesByStatus: Record<ApprovalStatus, number>
+  monthlyRevenue: MonthlyPoint[]
+  monthlyBookings: MonthlyPoint[]
 }
 
 export type TransactionSummary = {

@@ -1,5 +1,5 @@
 "use client"
-    import {Icon} from "@iconify/react";
+
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -7,6 +7,7 @@ import { ArrowRight, Loader2, LockKeyhole, Mail } from "lucide-react"
 import { toast } from "sonner"
 
 import { AuthInput, PasswordToggle } from "@/components/auth/auth-field"
+import { GoogleIcon } from "@/components/auth/google-icon"
 import { authClient } from "@/lib/auth-client"
 import { getSafeRedirectPath } from "@/lib/redirects"
 import { getRoleMeta, normalizeRole } from "@/lib/roles"
@@ -118,17 +119,40 @@ export function SignInForm({
     }
   }
 
+  async function handleGoogleSignIn() {
+    if (loading) {
+      return
+    }
+
+    setFormError(null)
+    setLoading(true)
+
+    try {
+      const { error } = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: safeRedirect ?? "/dashboard",
+      })
+
+      if (error) {
+        const message =
+          error.message || "Unable to start Google sign-in. Please try again."
+
+        setFormError(message)
+        toast.error(message)
+        setLoading(false)
+      }
+    } catch {
+      const message = "Unable to start Google sign-in. Please try again."
+
+      setFormError(message)
+      toast.error(message)
+      setLoading(false)
+    }
+  }
+
   const signUpHref = safeRedirect
     ? `/sign-up?redirect=${encodeURIComponent(safeRedirect)}`
     : "/sign-up"
-
-
-    const GoogleSignIn = async () => {
-  const data = await authClient.signIn.social({
-    provider: "google",
-  });
-};
-   
 
   return (
     <div className="mt-7">
@@ -235,12 +259,24 @@ export function SignInForm({
             </>
           )}
         </button>
+
+        <div className="flex items-center gap-3" aria-hidden="true">
+          <span className="h-px flex-1 bg-border" />
+          <span className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground/70 uppercase">
+            or continue with
+          </span>
+          <span className="h-px flex-1 bg-border" />
+        </div>
+
         <button
-          onClick={GoogleSignIn}
-          className="group inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#2f6df6_0%,#1e56e0_56%,#173fb8_100%)] text-[13px] font-semibold text-white shadow-[0_14px_28px_-14px_rgba(37,99,235,0.9)] transition-all outline-none hover:brightness-110 focus-visible:ring-3 focus-visible:ring-primary/35 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-70">
-        <Icon icon="devicon:google" />
-        Sign in with Google
-      </button>
+          type="button"
+          onClick={handleGoogleSignIn}
+          disabled={loading}
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-card text-[13px] font-semibold text-foreground shadow-[0_10px_24px_-18px_rgba(7,26,51,0.6)] transition-all outline-none hover:border-primary/25 hover:bg-brand-soft focus-visible:ring-3 focus-visible:ring-primary/25 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-70"
+        >
+          <GoogleIcon className="size-4" />
+          Sign in with Google
+        </button>
 
         <p className="pt-1 text-center text-[11.5px] text-muted-foreground">
           New to HandiGo!?{" "}

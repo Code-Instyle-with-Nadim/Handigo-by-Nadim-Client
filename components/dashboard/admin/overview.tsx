@@ -8,11 +8,23 @@ import {
   ReceiptText,
   ShieldCheck,
   Users,
+  Wallet,
   Wrench,
   type LucideIcon,
 } from "lucide-react"
 
 import { ApprovalBadge } from "@/components/dashboard/admin/approval-badge"
+import {
+  APPROVAL_STATUS_COLORS,
+  APPROVAL_STATUS_LABELS,
+  APPROVAL_STATUS_ORDER,
+  BOOKING_STATUS_COLORS,
+  BOOKING_STATUS_LABELS,
+  BOOKING_STATUS_ORDER,
+  ChartCard,
+  ColumnChart,
+  DonutChart,
+} from "@/components/dashboard/overview-charts"
 import { buttonVariants } from "@/components/ui/button"
 import type { AdminOverview } from "@/lib/dashboard-types"
 import { formatPrice } from "@/lib/format"
@@ -20,10 +32,29 @@ import { cn } from "@/lib/utils"
 
 const STAT_TONES = {
   primary: "bg-primary/10 text-primary ring-primary/10",
+  sky: "bg-sky-500/10 text-sky-600 ring-sky-500/15 dark:text-sky-400",
   emerald:
     "bg-emerald-500/10 text-emerald-600 ring-emerald-500/15 dark:text-emerald-400",
   amber: "bg-amber-500/10 text-amber-600 ring-amber-500/15 dark:text-amber-400",
 } as const
+
+function formatCompactCurrency(value: number) {
+  if (!Number.isFinite(value) || value <= 0) {
+    return "$0"
+  }
+
+  if (value >= 1_000) {
+    const scaled = value / 1_000
+    const label =
+      Math.abs(scaled) >= 10
+        ? Math.round(scaled).toString()
+        : (Math.round(scaled * 10) / 10).toString()
+
+    return `$${label}k`
+  }
+
+  return `$${Math.round(value)}`
+}
 
 function formatSubmitted(value: string) {
   if (!value) {
@@ -41,12 +72,14 @@ function StatCard({
   hint,
   icon: Icon,
   tone,
+  formatValue,
 }: {
   label: string
   value: number
   hint: string
   icon: LucideIcon
   tone: keyof typeof STAT_TONES
+  formatValue?: (value: number) => string
 }) {
   return (
     <div className="relative overflow-hidden rounded-2xl border border-border/70 bg-card p-4 shadow-[0_18px_45px_-42px_rgba(7,26,51,0.6)]">
@@ -63,8 +96,13 @@ function StatCard({
           <Icon className="size-4.5" />
         </span>
       </div>
-      <p className="mt-3 font-display text-[2rem] leading-none font-semibold tabular-nums">
-        {value}
+      <p
+        className={cn(
+          "mt-3 font-display leading-none font-semibold tabular-nums",
+          formatValue ? "text-[1.75rem]" : "text-[2rem]"
+        )}
+      >
+        {formatValue ? formatValue(value) : value}
       </p>
       <p className="mt-1.5 text-[10.5px] text-muted-foreground">{hint}</p>
     </div>
@@ -118,9 +156,34 @@ function QuickAction({
 }
 
 export function AdminOverviewPanel({ overview }: { overview: AdminOverview }) {
+  const bookingStatusData = BOOKING_STATUS_ORDER.map((status) => ({
+    key: status,
+    label: BOOKING_STATUS_LABELS[status],
+    value: overview.bookingsByStatus[status],
+    color: BOOKING_STATUS_COLORS[status],
+  }))
+  const serviceStatusData = APPROVAL_STATUS_ORDER.map((status) => ({
+    key: status,
+    label: APPROVAL_STATUS_LABELS[status],
+    value: overview.servicesByStatus[status],
+    color: APPROVAL_STATUS_COLORS[status],
+  }))
+  const revenueChartData = overview.monthlyRevenue.map((point) => ({
+    key: point.key,
+    label: point.label,
+    value: point.amount,
+    hint: point.fullLabel,
+  }))
+  const bookingChartData = overview.monthlyBookings.map((point) => ({
+    key: point.key,
+    label: point.label,
+    value: point.count,
+    hint: point.fullLabel,
+  }))
+
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Total users"
           value={overview.totalUsers}
@@ -133,7 +196,7 @@ export function AdminOverviewPanel({ overview }: { overview: AdminOverview }) {
           value={overview.totalTechnicians}
           hint="Accounts that can list services"
           icon={Wrench}
-          tone="emerald"
+          tone="sky"
         />
         <StatCard
           label="Pending services"
@@ -142,6 +205,97 @@ export function AdminOverviewPanel({ overview }: { overview: AdminOverview }) {
           icon={Clock3}
           tone="amber"
         />
+        <StatCard
+          label="Total revenue"
+          value={overview.totalRevenue}
+          hint="Confirmed Stripe receipts"
+          icon={Wallet}
+          tone="emerald"
+          formatValue={formatPrice}
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ChartCard
+          eyebrow="Revenue"
+          title="Monthly revenue"
+          description="Confirmed Stripe receipts by payment month, last 6 months"
+          action={
+            <Link
+              href="/dashboard/admin/transactions"
+              className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-primary underline-offset-4 hover:underline"
+            >
+              Transactions
+              <ArrowRight className="size-3" />
+            </Link>
+          }
+        >
+          <ColumnChart
+            data={revenueChartData}
+            ariaLabel="Monthly revenue for the last six months"
+            color="var(--chart-1)"
+            formatValue={formatPrice}
+            formatTick={formatCompactCurrency}
+            emptyMessage="No paid receipts in the last 6 months yet."
+          />
+        </ChartCard>
+
+        <ChartCard
+          eyebrow="Bookings"
+          title="Booking volume"
+          description="New requests created each month, last 6 months"
+          action={
+            <Link
+              href="/dashboard/admin/bookings"
+              className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-primary underline-offset-4 hover:underline"
+            >
+              All bookings
+              <ArrowRight className="size-3" />
+            </Link>
+          }
+        >
+          <ColumnChart
+            data={bookingChartData}
+            ariaLabel="Bookings created per month for the last six months"
+            color="var(--chart-2)"
+            formatValue={(value) =>
+              `${value} booking${value === 1 ? "" : "s"}`
+            }
+            emptyMessage="No bookings created in the last 6 months yet."
+          />
+        </ChartCard>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ChartCard
+          eyebrow="Status mix"
+          title="Bookings by status"
+          description={`${overview.totalBookings} booking${
+            overview.totalBookings === 1 ? "" : "s"
+          } across the platform`}
+        >
+          <DonutChart
+            data={bookingStatusData}
+            ariaLabel="All bookings grouped by status"
+            centerLabel="Bookings"
+            formatValue={(value) => `${value} booking${value === 1 ? "" : "s"}`}
+            emptyMessage="No bookings have been created yet."
+          />
+        </ChartCard>
+
+        <ChartCard
+          eyebrow="Catalogue"
+          title="Services by approval status"
+          description="Every technician listing in the review pipeline"
+        >
+          <DonutChart
+            data={serviceStatusData}
+            ariaLabel="All services grouped by approval status"
+            centerLabel="Services"
+            formatValue={(value) => `${value} service${value === 1 ? "" : "s"}`}
+            emptyMessage="No services have been listed yet."
+          />
+        </ChartCard>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
