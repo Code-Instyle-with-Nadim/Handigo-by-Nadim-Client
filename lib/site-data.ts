@@ -14,7 +14,7 @@ export const SITE = {
 export const NAV_LINKS = [
   { label: "Home", href: "/" },
   { label: "Services", href: "/services" },
-  { label: "How It Works", href: "/about" },
+  { label: "How It Works", href: "/#how-it-works" },
 ] as const
 
 export const QUICK_LINKS = [
@@ -96,4 +96,93 @@ export const TRUST_STATS = [
   { value: "4.9/5", label: "Average rating" },
   { value: "45 min", label: "Fastest response" },
   { value: "100%", label: "Work guaranteed" },
+] as const
+
+export const HOW_IT_WORKS = [
+  {
+    step: "01",
+    icon: "search",
+    title: "Find a Service",
+    description:
+      "Search by device or browse approved repair listings with upfront starting prices and clear service modes.",
+  },
+  {
+    step: "02",
+    icon: "send",
+    title: "Send a Request",
+    description:
+      "Share your device issue, preferred visit date and address. A verified technician confirms the job.",
+  },
+  {
+    step: "03",
+    icon: "wrench",
+    title: "Technician Fixes It",
+    description:
+      "Your assigned technician diagnoses and repairs the device at home or at the shop, with status updates along the way.",
+  },
+  {
+    step: "04",
+    icon: "card",
+    title: "Pay After Completion",
+    description:
+      "Nothing is charged upfront. Once the repair is marked complete, pay securely through Stripe Checkout.",
+  },
+] as const
+
+export const WHY_CHOOSE_US = [
+  {
+    icon: "badge",
+    title: "Verified Technicians",
+    description:
+      "Every technician is reviewed before listings go live, and every service is approved by our admin team.",
+  },
+  {
+    icon: "shield",
+    title: "Pay After Service",
+    description:
+      "No advance payment. You only check out after the technician has completed and marked your repair done.",
+  },
+  {
+    icon: "wallet",
+    title: "Upfront Starting Prices",
+    description:
+      "Compare base prices, service modes and estimated duration before you send a request. No hidden call-out fees.",
+  },
+  {
+    icon: "check",
+    title: "Tracked Every Step",
+    description:
+      "Follow your booking from request to completion, and keep every payment receipt in your HandiGo! dashboard.",
+  },
+] as const
+
+export const PLATFORM_STATS = [
+  { value: "120+", label: "Verified technicians" },
+  { value: "12k+", label: "Jobs completed" },
+  { value: "4.9/5", label: "Average customer rating" },
+  { value: "0", label: "Paid before a repair" },
+] as const
+
+export const TESTIMONIALS = [
+  {
+    quote:
+      "My phone screen was shattered and I had a replacement booked the same day. The technician came home, fixed it in under an hour, and I paid only after I checked the display.",
+    name: "Maya Rahman",
+    area: "Downtown",
+    service: "Smartphone screen repair",
+  },
+  {
+    quote:
+      "The AC wasn't cooling and two other shops quoted blindly. HandiGo! showed the starting price, the technician diagnosed a gas leak, and checkout was simple after the job.",
+    name: "Daniel Okafor",
+    area: "Mission District",
+    service: "AC tune-up & gas refill",
+  },
+  {
+    quote:
+      "Our washing machine stopped draining on a Sunday. I sent a request, got a confirmed time slot, and the repair was done without any surprise charges.",
+    name: "Sofia Alvarez",
+    area: "Noe Valley",
+    service: "Washing machine drainage fix",
+  },
 ] as const

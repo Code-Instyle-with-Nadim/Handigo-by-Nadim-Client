@@ -150,6 +150,32 @@ export async function getApprovedServices(
 }
 
 /**
+ * Featured services for the home page: the latest `limit` approved and
+ * available listings (`GET /service/approved?limit=6`), newest first. Falls
+ * back to an empty list when the backend is unavailable.
+ */
+export async function getLatestApprovedServices(
+  limit = 6
+): Promise<ServiceRecord[]> {
+  const safeLimit = Math.min(Math.max(Math.floor(Number(limit) || 0), 1), 50)
+
+  try {
+    const result = await backendRequest<unknown>("/service/approved", {
+      query: { limit: safeLimit },
+    })
+
+    return readBackendList<unknown>(result)
+      .map(normalizeService)
+      .filter((service): service is ServiceRecord => service !== null)
+      .slice(0, safeLimit)
+  } catch (error) {
+    console.error("Unable to load featured services", error)
+
+    return []
+  }
+}
+
+/**
  * Load one approved and available service by id through the Express backend
  * (`GET /service/public/:id`). Wrapped in React's `cache` so a page and its
  * metadata share a single backend read per request. Returns null for missing,
