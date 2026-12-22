@@ -18,6 +18,14 @@
 # production
 /build
 
+# env files (can opt-in for committing if needed)
+.env*
+!.env.example
+# Use .env.local for local development secrets; never commit real values.
+
+# local archives
+*.zip
+
 # misc
 .DS_Store
 *.pem
