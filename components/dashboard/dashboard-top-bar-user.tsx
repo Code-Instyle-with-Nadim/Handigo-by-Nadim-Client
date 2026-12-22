@@ -30,7 +30,7 @@ export function DashboardTopBarUser() {
     return (
       <div
         aria-hidden="true"
-        className="ml-auto flex items-center gap-2 rounded-full border border-border/60 bg-card/60 p-1 pr-2.5"
+        className="flex items-center gap-2 rounded-full border border-border/60 bg-card/60 p-1 pr-2.5"
       >
         <span className="size-7 animate-pulse rounded-full bg-muted" />
         <span className="hidden h-2.5 w-20 animate-pulse rounded-full bg-muted sm:block" />
@@ -49,7 +49,7 @@ export function DashboardTopBarUser() {
     <Link
       href="/dashboard/profile"
       title="Open profile & settings"
-      className="group ml-auto flex items-center gap-2 rounded-full border border-border/60 bg-card/60 p-1 pr-2.5 transition-colors hover:border-primary/25 hover:bg-brand-soft focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:outline-none"
+      className="group flex items-center gap-2 rounded-full border border-border/60 bg-card/60 p-1 pr-2.5 transition-colors hover:border-primary/25 hover:bg-brand-soft focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:outline-none"
     >
       <span className="relative grid size-7 shrink-0 place-items-center overflow-hidden rounded-full bg-brand-deep font-display text-[8px] font-bold tracking-[0.05em] text-white ring-1 ring-black/10 dark:ring-white/15">
         {getInitials(user.name, user.email)}

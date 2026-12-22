@@ -3,6 +3,7 @@ import { Geist_Mono, Manrope, Sora } from "next/font/google"
 
 import "./globals.css"
 import { SiteChrome } from "@/components/site/site-chrome"
+import { ThemeProvider } from "@/components/theme-provider"
 import { SITE } from "@/lib/site-data"
 import { cn } from "@/lib/utils"
 
@@ -68,7 +69,15 @@ export default function RootLayout({
       )}
     >
       <body>
-        <SiteChrome>{children}</SiteChrome>
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="system"
+          enableSystem
+          disableTransitionOnChange
+          storageKey="handigo-theme"
+        >
+          <SiteChrome>{children}</SiteChrome>
+        </ThemeProvider>
       </body>
     </html>
   )

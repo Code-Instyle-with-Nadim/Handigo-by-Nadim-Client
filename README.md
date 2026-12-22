@@ -75,6 +75,10 @@ accounts. All seeded accounts share the password `SeedUser123`.
   (deep navy, royal blue gradients, warm gold accents), high-contrast light and
   dark themes, consistent spacing and alignment, responsive mobile cards, and
   clear visual hierarchy.
+- **Working light / dark mode** — `next-themes` with system preference detection
+  and localStorage persistence (`handigo-theme`), an accessible toggle in the
+  public header, mobile navigation and dashboard top bar, and theme-aware toasts
+  and native controls.
 - **Built-in states & resilience** — route-level loading skeletons across ~24
   routes, error boundaries, custom 404, toast notifications, accessible focus
   states and reduced-motion-friendly interactions.
@@ -184,6 +188,12 @@ Copy `.env.example` to `.env.local` and configure:
   type and a 5 MB size limit.
 - **Safe redirects** — `lib/redirects.ts` only allows same-origin relative
   redirect paths after sign-in.
+- **Route protection with Next.js 16 Proxy** — `proxy.ts` runs optimistic
+  cookie-presence checks before rendering: guests requesting `/dashboard` or any
+  nested route are redirected to `/sign-in?redirect=<path>`; signed-in visitors
+  hitting `/sign-in` or `/sign-up` (without a `redirect` parameter) are sent to
+  `/dashboard`. Real session and role authorization remains server-side in every
+  dashboard page via `getServerSession()`.
 - **Payment origin** — `lib/request-origin.ts` derives the public origin from
   forwarded host headers (correct behind Vercel/proxies) when building Stripe
   success/cancel URLs.
@@ -220,6 +230,7 @@ app/
   layout.tsx, page.tsx     # Root layout and marketing home page
 components/
   auth/, site/, dashboard/, shared/, ui/
+proxy.ts                   # Next.js 16 Proxy: optimistic dashboard/auth route guard
 lib/
   auth.ts                  # Better Auth server config + JWT plugin
   auth-client.ts           # Better Auth React client

@@ -1,5 +1,6 @@
 import DeshboardSidebar from "@/components/dashboard/DeshboardSidebar"
 import { DashboardTopBarUser } from "@/components/dashboard/dashboard-top-bar-user"
+import { ThemeToggle } from "@/components/site/theme-toggle"
 import {
   SidebarInset,
   SidebarProvider,
@@ -17,7 +18,10 @@ const DashboardLayout = ({ children }: { children: React.ReactNode }) => {
           <p className="text-[10px] font-bold tracking-[0.14em] text-muted-foreground/70 uppercase">
             HandiGo! workspace
           </p>
-          <DashboardTopBarUser />
+          <div className="ml-auto flex items-center gap-1.5">
+            <ThemeToggle />
+            <DashboardTopBarUser />
+          </div>
         </header>
 
         <div className="min-w-0 flex-1">{children}</div>

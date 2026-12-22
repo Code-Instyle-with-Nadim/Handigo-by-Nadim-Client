@@ -95,9 +95,11 @@
     --sidebar-accent-foreground: #13233d;
     --sidebar-border: #e3e9f3;
     --sidebar-ring: #2563eb;
+    color-scheme: light;
 }
 
 .dark {
+    color-scheme: dark;
     --background: #071426;
     --foreground: #eef4ff;
     --card: #0c1f38;

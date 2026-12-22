@@ -1,6 +1,7 @@
 "use client"
 
 import { usePathname } from "next/navigation"
+import { useTheme } from "next-themes"
 import { Toaster } from "sonner"
 
 import { SiteFooter } from "@/components/site/site-footer"
@@ -13,6 +14,7 @@ import { SiteHeader } from "@/components/site/site-header"
  */
 export function SiteChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
+  const { resolvedTheme } = useTheme()
   const isDashboard =
     pathname === "/dashboard" || pathname?.startsWith("/dashboard/") === true
 
@@ -24,7 +26,11 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
       ) : (
         <main className="flex-1">{children}</main>
       )}
-      <Toaster position="top-right" richColors />
+      <Toaster
+        position="top-right"
+        richColors
+        theme={resolvedTheme === "dark" ? "dark" : "light"}
+      />
       {isDashboard ? null : <SiteFooter />}
     </div>
   )
