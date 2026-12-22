@@ -53,7 +53,8 @@ export async function FindMyService(email: string): Promise<ServiceRecord[]> {
     }
 
     const result = await backendRequest<unknown>(
-      `/service/${encodeURIComponent(normalizedEmail)}`
+      `/service/${encodeURIComponent(normalizedEmail)}`,
+      { auth: true }
     )
 
     return readBackendList<unknown>(result)
@@ -240,6 +241,7 @@ export async function updateMyService(
       `/service/${encodeURIComponent(id)}`,
       {
         method: "PATCH",
+        auth: true,
         query: {
           ownerEmail: session.email,
           ownerId: String(session.user.id),
@@ -295,6 +297,7 @@ export async function deleteMyService(id: string): Promise<ActionResult> {
       `/service/${encodeURIComponent(id)}`,
       {
         method: "DELETE",
+        auth: true,
         query: {
           ownerEmail: session.email,
           ownerId: String(session.user.id),
@@ -356,6 +359,7 @@ export async function toggleMyServiceAvailability(
       `/service/${encodeURIComponent(id)}`,
       {
         method: "PATCH",
+        auth: true,
         query: {
           ownerEmail: session.email,
           ownerId: String(session.user.id),

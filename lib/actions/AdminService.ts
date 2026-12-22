@@ -67,6 +67,7 @@ export async function setServiceApprovalStatus(
       `/service/${encodeURIComponent(targetId)}`,
       {
         method: "PATCH",
+        auth: true,
         body: {
           approvalStatus: status,
           reviewedAt: now.toISOString(),

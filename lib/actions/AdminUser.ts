@@ -83,6 +83,7 @@ export async function updateUserRole(
       `/users/${encodeURIComponent(targetId)}/role`,
       {
         method: "PATCH",
+        auth: true,
         body: {
           role,
           actorId,

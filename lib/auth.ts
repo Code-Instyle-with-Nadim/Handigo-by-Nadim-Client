@@ -3,14 +3,20 @@ import { APIError, createAuthMiddleware } from "better-auth/api"
 import { mongodbAdapter } from "@better-auth/mongo-adapter"
 
 import { db, mongoClient } from "@/lib/mongodb"
+import { jwt } from "better-auth/plugins"
 
 const PASSWORD_REQUIREMENTS =
   "Password must be at least 6 characters and include at least one uppercase and one lowercase letter."
 
 const baseURL =
-  process.env.BETTER_AUTH_URL ??
-  process.env.NEXT_PUBLIC_BETTER_AUTH_URL ??
-  "http://localhost:3000"
+  (
+    process.env.BETTER_AUTH_URL ||
+    process.env.NEXT_PUBLIC_BETTER_AUTH_URL ||
+    "http://localhost:3000"
+  )
+    .split("#")[0]
+    .trim()
+    .replace(/\/+$/, "")
 
 export const auth = betterAuth({
   baseURL,
@@ -27,6 +33,28 @@ export const auth = betterAuth({
       clientId: process.env.GOOGLE_CLIENT_ID as string,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
     },
+  },
+  plugins: [
+    jwt({
+      jwt: {
+        issuer: baseURL,
+        audience: baseURL,
+        definePayload: ({ user }) => ({
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role,
+          image: user.image ?? "",
+        }),
+      },
+    }),
+  ],
+  session: {
+cookieCache: {
+maxAge: 60 * 60 * 24 * 7, // 7 days,
+enabled: true,
+strategy: "jwt"
+}
   },
 
   emailAndPassword: {

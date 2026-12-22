@@ -19,17 +19,7 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic"
 
-type CustomerBookingsPageProps = {
-  searchParams: Promise<Record<string, string | string[] | undefined>>
-}
-
-function readParam(value: string | string[] | undefined) {
-  return (Array.isArray(value) ? value[0] : value)?.trim() ?? ""
-}
-
-export default async function CustomerBookingsPage({
-  searchParams,
-}: CustomerBookingsPageProps) {
+export default async function CustomerBookingsPage() {
   const session = await getServerSession()
   const user = session?.user
 
@@ -45,11 +35,7 @@ export default async function CustomerBookingsPage({
     redirect(getRoleMeta(role).dashboardHref)
   }
 
-  const [params, bookings] = await Promise.all([
-    searchParams,
-    getCustomerBookings(user),
-  ])
-  const paymentResult = readParam(params.payment)
+  const bookings = await getCustomerBookings(user)
 
   return (
     <>
@@ -102,10 +88,7 @@ export default async function CustomerBookingsPage({
       </section>
 
       <div className="page-shell py-6 sm:py-8">
-        <CustomerBookingsTable
-          bookings={bookings}
-          paymentResult={paymentResult}
-        />
+        <CustomerBookingsTable bookings={bookings} />
 
         <p className="mt-5 flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
           Need help with a booking?

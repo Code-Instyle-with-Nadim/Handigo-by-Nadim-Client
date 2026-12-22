@@ -112,7 +112,7 @@ function newestFirst(a: string, b: string) {
  */
 export async function getAllUsers(): Promise<DashboardUserRecord[]> {
   try {
-    const result = await backendRequest<unknown>("/users")
+    const result = await backendRequest<unknown>("/users", { auth: true })
 
     return readBackendList<unknown>(result)
       .map(normalizeDashboardUser)
@@ -133,7 +133,7 @@ export async function getAllUsers(): Promise<DashboardUserRecord[]> {
  */
 export async function getAllServices(): Promise<ServiceRecord[]> {
   try {
-    const result = await backendRequest<unknown>("/service")
+    const result = await backendRequest<unknown>("/service", { auth: true })
 
     return readBackendList<unknown>(result)
       .map(normalizeService)
@@ -163,7 +163,7 @@ export async function getAllServices(): Promise<ServiceRecord[]> {
  */
 export async function getAllBookings(): Promise<BookingRecord[]> {
   try {
-    const result = await backendRequest<unknown>("/bookings")
+    const result = await backendRequest<unknown>("/bookings", { auth: true })
 
     return readBackendList<unknown>(result)
       .map(normalizeBooking)
@@ -184,7 +184,7 @@ export async function getAllBookings(): Promise<BookingRecord[]> {
  */
 export async function getAllPayments(): Promise<TransactionSummary> {
   try {
-    const result = await backendRequest<unknown>("/payments")
+    const result = await backendRequest<unknown>("/payments", { auth: true })
 
     const payments = readBackendList<unknown>(result)
       .map(normalizePayment)

@@ -155,6 +155,7 @@ export async function getCustomerBookings(
 ): Promise<BookingRecord[]> {
   try {
     const result = await backendRequest<unknown>("/bookings", {
+      auth: true,
       query: {
         customerId: user.id,
         customerEmail: user.email,
@@ -196,6 +197,7 @@ export async function getCustomerBookingById(
     const result = await backendRequest<unknown>(
       `/bookings/${encodeURIComponent(targetId)}`,
       {
+        auth: true,
         query: {
           customerId: user.id,
           customerEmail: user.email,

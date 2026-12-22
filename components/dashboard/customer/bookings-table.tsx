@@ -13,7 +13,6 @@ import {
   Loader2,
   UserRound,
   Wrench,
-  XCircle,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -145,46 +144,6 @@ function AmountDisplay({ booking }: { booking: BookingRecord }) {
   )
 }
 
-function PaymentNotice({ result }: { result: string }) {
-  if (result === "success") {
-    return (
-      <div className="flex items-start gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.07] px-3.5 py-2.5 text-[11.5px] leading-relaxed text-emerald-800 dark:text-emerald-200">
-        <BadgeCheck className="mt-0.5 size-4 shrink-0" />
-        <p>
-          Payment received. Your booking is marked as paid and the technician
-          can see that the work has been settled.
-        </p>
-      </div>
-    )
-  }
-
-  if (result === "cancelled") {
-    return (
-      <div className="flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/[0.07] px-3.5 py-2.5 text-[11.5px] leading-relaxed text-amber-800 dark:text-amber-200">
-        <CreditCard className="mt-0.5 size-4 shrink-0" />
-        <p>
-          Payment cancelled. Nothing was charged — you can try again from this
-          page whenever you are ready.
-        </p>
-      </div>
-    )
-  }
-
-  if (result === "failed") {
-    return (
-      <div className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/[0.06] px-3.5 py-2.5 text-[11.5px] leading-relaxed text-destructive">
-        <XCircle className="mt-0.5 size-4 shrink-0" />
-        <p>
-          We could not verify that payment. If you were charged, contact
-          HandiGo! support and we will sort it out.
-        </p>
-      </div>
-    )
-  }
-
-  return null
-}
-
 function BookingActions({
   booking,
   paying,
@@ -244,10 +203,8 @@ function BookingActions({
 
 export function CustomerBookingsTable({
   bookings,
-  paymentResult = "",
 }: {
   bookings: BookingRecord[]
-  paymentResult?: string
 }) {
   const router = useRouter()
   const [, startTransition] = useTransition()
@@ -328,8 +285,6 @@ export function CustomerBookingsTable({
   if (items.length === 0) {
     return (
       <div className="space-y-5">
-        {paymentResult ? <PaymentNotice result={paymentResult} /> : null}
-
         <Empty className="border border-dashed border-border bg-card/70 py-14">
           <EmptyHeader>
             <EmptyMedia
@@ -364,8 +319,6 @@ export function CustomerBookingsTable({
   return (
     <>
       <div className="w-full space-y-5">
-        {paymentResult ? <PaymentNotice result={paymentResult} /> : null}
-
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-[10px] font-bold tracking-[0.16em] text-primary uppercase">

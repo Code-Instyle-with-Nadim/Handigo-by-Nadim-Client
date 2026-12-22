@@ -150,6 +150,7 @@ export async function createService(
   try {
     const result = await backendRequest<CreateServiceResponse>("/service", {
       method: "POST",
+      auth: true,
       body: {
         title,
         category,

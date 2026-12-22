@@ -172,6 +172,7 @@ export async function createBookingRequest(
       "/bookings/request",
       {
         method: "POST",
+        auth: true,
         body: {
           serviceId,
           customerId,

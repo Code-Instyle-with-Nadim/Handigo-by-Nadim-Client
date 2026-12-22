@@ -99,6 +99,7 @@ export async function getCustomerPayments(
 ): Promise<PaymentRecord[]> {
   try {
     const result = await backendRequest<unknown>("/payments", {
+      auth: true,
       query: {
         customerId: user.id,
         customerEmail: user.email,

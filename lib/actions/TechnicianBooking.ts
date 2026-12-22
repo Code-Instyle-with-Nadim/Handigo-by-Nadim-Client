@@ -95,6 +95,7 @@ async function transitionBooking({
       `/bookings/${encodeURIComponent(id)}/transition`,
       {
         method: "POST",
+        auth: true,
         body: {
           technicianId: readText(auth.user.id),
           technicianEmail: readText(auth.user.email).toLowerCase(),

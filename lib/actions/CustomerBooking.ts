@@ -80,6 +80,7 @@ export async function cancelBookingRequest(
       `/bookings/${encodeURIComponent(id)}/cancel`,
       {
         method: "POST",
+        auth: true,
         body: {
           customerId: readText(auth.user.id),
           customerEmail: readText(auth.user.email).toLowerCase(),
@@ -122,9 +123,10 @@ export async function cancelBookingRequest(
  *
  * The Express backend's `POST /payments/checkout` endpoint re-reads the booking
  * with ownership scoped to this customer, checks its status and payable amount,
- * then creates the Stripe Checkout session. Success redirects to the payment
- * verification route, which confirms the session with Stripe on the backend
- * before writing the `payments` row and marking the booking paid.
+ * then creates the Stripe Checkout session. Stripe's webhook confirms payment
+ * server-to-server, writes the `payments` row and marks the booking paid; the
+ * browser redirect is only used for the `/payment/success` and `/payment/cancel`
+ * confirmation pages.
  */
 export async function createBookingCheckout(
   bookingId: string
@@ -145,6 +147,7 @@ export async function createBookingCheckout(
     const origin = await getAppOrigin()
     const result = await backendRequest<CheckoutResponse>("/payments/checkout", {
       method: "POST",
+      auth: true,
       body: {
         bookingId: id,
         customerId: readText(auth.user.id),

@@ -16,6 +16,7 @@ export async function getTechnicianBookings(
 ): Promise<BookingRecord[]> {
   try {
     const result = await backendRequest<unknown>("/bookings", {
+      auth: true,
       query: {
         technicianId: user.id,
         technicianEmail: user.email,

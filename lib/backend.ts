@@ -4,6 +4,8 @@
  * directly from multiple places.
  */
 
+import { getAuthToken } from "@/lib/auth-token"
+
 export type BackendResult<T = unknown> = {
   ok: boolean
   status: number
@@ -26,6 +28,8 @@ type BackendRequestOptions = {
   body?: unknown
   query?: Record<string, string | number | boolean | null | undefined>
   timeoutMs?: number
+  /** Send the signed-in user's Better Auth JWT in the Authorization header. */
+  auth?: boolean
 }
 
 function getBackendBaseUrl() {
@@ -98,6 +102,26 @@ export async function backendRequest<T = unknown>(
   const url = `${baseUrl}${normalizedPath}${queryString ? `?${queryString}` : ""}`
   const method = options.method ?? "GET"
   const hasBody = options.body !== undefined
+  const token = options.auth ? await getAuthToken() : null
+
+  if (options.auth && !token) {
+    return {
+      ok: false,
+      status: 401,
+      message: "Please sign in to continue.",
+      data: null,
+    }
+  }
+
+  const requestHeaders: Record<string, string> = {}
+
+  if (hasBody) {
+    requestHeaders["Content-Type"] = "application/json"
+  }
+
+  if (token) {
+    requestHeaders.Authorization = `Bearer ${token}`
+  }
 
   const controller = new AbortController()
   const timeout = setTimeout(
@@ -108,7 +132,7 @@ export async function backendRequest<T = unknown>(
   try {
     const response = await fetch(url, {
       method,
-      headers: hasBody ? { "Content-Type": "application/json" } : undefined,
+      headers: Object.keys(requestHeaders).length ? requestHeaders : undefined,
       body: hasBody ? JSON.stringify(options.body) : undefined,
       cache: "no-store",
       signal: controller.signal,
